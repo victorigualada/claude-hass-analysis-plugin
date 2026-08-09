@@ -17,16 +17,38 @@ ambiguous). Find the exact state change in `ha_get_logs`
 (`source="logbook"`, `entity_id=`, `hours_back` from `--when`, else 24h).
 Anchor timestamp = the change itself.
 
-## Step 2 — The obvious first
+## Step 2 — The obvious first (actor fork)
 
 The logbook entry's context fields decide the first fork:
 
-- **`context_user_id` present** → a person did it (UI/app). Name the user.
-  Done unless the question is "why did THEY".
-- **Context points at an automation/script** → that automation is the
-  proximate cause; go to step 3.
-- **No context** → integration/device-initiated (physical switch, schedule
-  inside the device, cloud push); go to step 4.
+- **`context_user_id` present** → a person did it (UI/app/voice-through-HA).
+  Name the user. Done unless the question is "why did THEY".
+- **Context points at an automation/script** → the proximate cause; go to
+  step 3 (and mind `context_parent_id` chains — an automation triggered by
+  another automation's output).
+- **No context** → something below HA acted. Go to step 2b, THEN step 4.
+
+## Step 2b — Contextless: the hidden-controller sweep
+
+Spawn **`provenance-scout`** on the entity (it loads the `hidden-controllers`
+catalogue). The usual suspects for contextless changes, in order:
+
+1. **On-device logic** — ESPHome `on_...`/`interval:`/on-device `climate:`,
+   Shelly schedules/detached mode, Tasmota rules. The pack greps the device
+   YAML when `sources.json.esphome_config_dir` is set; otherwise it reports
+   UNVERIFIED and you say so.
+2. **External engine** — Node-RED/AppDaemon/Pyscript flows (presence from
+   `sources.json.engines`; flows not MCP-inspectable — name the engine for
+   the user to check).
+3. **Vendor-cloud schedule** — thermostat/vacuum/heater schedules, Tuya
+   scenes, Alexa/Google routines. Signal: rigid clock regularity across past
+   occurrences (pull the entity's logbook history of the same change).
+4. **Zigbee direct binding** — switch bound straight to the light; check for
+   a paired Zigbee remote event <1s before, direct the user to Z2M's Bind tab.
+5. **Physical control / power cycling** — wall switch patterns
+   (unavailable → on), button on the device.
+6. **Integration artifact** — MQTT retained replay or reconnect dump: does
+   the timestamp coincide with an HA restart or an unavailability gap?
 
 ## Step 3 — Automation chain
 

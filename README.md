@@ -57,6 +57,14 @@ Then, inside your project: `/hass:init`.
 - **Correlation ≠ causation** — findings carry effect size, n, lag, and
   confounders; an adversarial verifier tries to kill every candidate before
   you see it.
+- **Provenance before verdict** — every finding is swept against the
+  hidden-controller catalogue first: who acted (user vs automation vs
+  contextless), which automations/scripts touch the entities, derived
+  entities (same-device/template pairs are definitions, not discoveries),
+  ESPHome on-device logic (your device YAMLs are inspected when available),
+  external engines (Node-RED/AppDaemon), vendor-cloud schedules, Zigbee
+  bindings, and MQTT/restart artifacts. Unknown layers are reported as
+  UNVERIFIED, never silently passed.
 - **Generated automations obey 40 automation laws** (entity_id never
   device_id, unavailable-guards, restart-resilient waits, explicit mode, ...)
   sourced from the vendored best-practices skill, official docs, and community

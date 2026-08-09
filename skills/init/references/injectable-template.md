@@ -21,6 +21,10 @@ in `cache/topology.json` (refresh with `/hass:map --refresh`).
 7. **No raw series in context** — datasets live in
    `.claude/hass-analysis/data/<id>/` per the plugin's docs/data-contract.md.
 8. **Never leak the MCP secret URL** or home coordinates into files/output.
+8b. **Provenance before verdict** — no finding without the hidden-controller
+   sweep (actor attribution, touching automations, derived entities, ESPHome
+   on-device logic, external engines, vendor schedules); unknowns reported
+   as UNVERIFIED. Control-plane sources cached in `cache/sources.json`.
 9. Generated automations follow the AUT law body (entity_id never device_id,
    unavailable-guards, deliberate `mode:`, no restart-fragile waits,
    `| float(0)`, helper-first, id+alias+provenance description).

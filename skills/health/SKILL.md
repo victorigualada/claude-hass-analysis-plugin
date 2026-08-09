@@ -41,7 +41,9 @@ Order by severity, each with the FIX:
   (suggest `history_stats`/statistics instead of raw polling).
 - **INFO** — entities without area, numeric sensors without `state_class`
   (no long-term statistics — this plugin's long-window analysis can't see
-  them).
+  them), entities registered but with ZERO recorder rows — report as
+  "unrecorded (possibly `recorder:` filtered)", which is NOT the same as a
+  dead sensor (hidden-controllers layer 8).
 
 Close with: which findings block analysis (gate blockers) vs merely caveat it,
 and offer `/hass:compound` for recurring instance quirks worth remembering.

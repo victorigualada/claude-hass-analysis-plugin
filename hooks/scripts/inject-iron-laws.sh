@@ -19,6 +19,7 @@ jq -n '{hookSpecificOutput: {hookEventName: "SubagentStart", additionalContext:
 - TZ-AWARE EVERYWHERE in the instance timezone; a naive timestamp is a bug (HA-A8)
 - MIN-SAMPLE GATES — n<30 aligned points / <10 events ⇒ reported skip, never silent (HA-A11)
 - STATE-CARRY SEMANTICS — a state is valid until the next change; forward-fill capped, never interpolate binaries (HA-A12)
+- PROVENANCE BEFORE VERDICT — no finding without the hidden-controller sweep: actor attribution (user/automation/contextless), automations-scripts-scenes touching the entities, derived-entity detection (same device or template ⇒ DERIVED, not a finding), ESPHome/on-device logic, external engines, vendor schedules; unknowns reported as UNVERIFIED (HA-A15)
 - MCP proxy calls (ha_call_read_tool) are SEQUENTIAL — never parallel
 - NEVER LEAK THE MCP SECRET — the server URL/path never appears in output, files, or commands; no location coordinates in caches either (HA-A10)
 - GENERATED AUTOMATIONS follow docs/automation-laws.md — entity_id never device_id (AUT-1), pin state-trigger intent (AUT-2), unavailable-guards (AUT-3), native constructs over Jinja (AUT-8), explicit mode chosen for the retrigger shape (AUT-18/19), no restart-fragile long waits (AUT-21/22), | float(0) defaults (AUT-26), helpers over template spaghetti (AUT-30/31), id+alias+description with insight provenance (AUT-34), validate entities against topology before proposing (AUT-38)

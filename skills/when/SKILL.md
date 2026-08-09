@@ -53,13 +53,23 @@ From the analyst's summary, split significant responders (q ≤ 0.05) into:
 - **Numeric deltas**: environment shifts after the event (mean_delta,
   Cohen's d).
 
-## Step 6 — Verify, elicit, report, act
+## Step 6 — Provenance, verify, elicit, report, act
 
-Same as `/hass:correlate` steps 5–8: **`hypothesis-verifier`** on the top
-candidates (extra scrutiny: is a shared automation producing the lead/lag? a
-fixed schedule can fake precedence), context elicitation with time-of-day
-framing ("motion in the hall precedes the front door opening by ~3 min,
-mornings only — leaving-home routine?"), `semantics.json` + insights
-persistence, report artifact via **`report-generator`** (the lead/lag chart —
-`render_charts.py --chart leadlag` — is the centerpiece), and the
-automation/helper/alert action menu via `/hass:automate`.
+Same as `/hass:correlate` steps 5–9, with event-specific emphasis:
+
+- **`provenance-scout`** on the anchor AND top responders, passing the anchor
+  event timestamps (from the results file). The anchor's own actor mix is
+  decisive: door opened by an automation is a different question than door
+  opened by a person. Anchor-time dispersion < ~2 min across days =
+  schedule-shaped ⇒ the "precedence" is a clock, not a cause.
+- **`hypothesis-verifier`** with the packs (extra scrutiny on lead/lag: a
+  shared automation or Zigbee binding can fake precedence; an ESPHome
+  `on_...` handler produces machine-fast contextless reactions — sub-second
+  offsets on an esphome-platform responder are on-device logic candidates,
+  check the device YAML via the pack).
+- Context elicitation with time-of-day framing ("motion in the hall precedes
+  the front door opening by ~3 min, mornings only — leaving-home routine?"),
+  `semantics.json` + insights persistence, report artifact via
+  **`report-generator`** (the lead/lag chart — `render_charts.py --chart
+  leadlag` — is the centerpiece), and the automation/helper/alert action menu
+  via `/hass:automate`.

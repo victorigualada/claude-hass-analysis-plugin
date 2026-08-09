@@ -72,6 +72,19 @@ skipped WITH a reason, and you report the skip counts. "We couldn't test X
    labeled: if A and B are members of the same routine, the routine is the
    cause until shown otherwise.
 6. **Physical adjacency** — same room ⇒ shared environment; name it.
+7. **Derivation** — B computed from A (template/helper, same-device member,
+   integration-derived like feels-like): a definition, not a finding. The
+   provenance pack detects it; r > 0.97 within one device is derivation
+   until shown otherwise.
+8. **Hidden controllers** — on-device logic (ESPHome `on_...`/filters),
+   external engines (Node-RED/AppDaemon), vendor-cloud schedules
+   (Alexa/Google routines, thermostat apps), Zigbee direct bindings. The
+   full catalogue and checks live in the `hidden-controllers` skill; no
+   verdict without its sweep (HA-A15).
+9. **Timing artifacts** — polling cadence quantizes lags (lags below the
+   scan interval are unresolvable); MQTT retained replays and reconnect
+   dumps cluster fake events at HA restarts; ESPHome throttle/delta filters
+   reshape event density. Say which of these applies before trusting a lag.
 
 ## Data-quality gate (HA-A3)
 

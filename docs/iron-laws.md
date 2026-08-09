@@ -117,3 +117,17 @@ approval (same sentinel flow). The plugin never deletes automations — deletion
 is vetoed by HA-A1 with no override.
 **Mechanical check**: partial — flow + `block-instance-writes.sh` (deletes);
 diff-before-modify is skill doctrine.
+
+### HA-A15 — PROVENANCE BEFORE VERDICT
+No finding reaches the user without the hidden-controller sweep (the
+`hidden-controllers` catalogue via the provenance-scout agent): actor
+attribution (user vs automation vs contextless), HA controllers touching the
+entities, derived-entity detection, on-device logic (ESPHome/Tasmota/Shelly),
+external engines (Node-RED/AppDaemon/Pyscript), vendor-cloud schedules,
+Zigbee bindings, and integration/recorder artifacts. Unknown layers are
+reported as UNVERIFIED — an unknown downgrades confidence, silence fakes it.
+A pair explained by a shared automation is a mechanical link, not a
+correlation finding; a pair where one side is computed from the other is
+DERIVED, not a discovery.
+**Mechanical check**: no — flow doctrine (correlate/when step ordering) +
+verifier refusal to issue verdicts without packs.

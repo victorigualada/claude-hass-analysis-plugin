@@ -35,6 +35,18 @@ project's CLAUDE.md. Probing is Claude-driven (scripts cannot call MCP).
 4. Cache to `.claude/hass-analysis/cache/instance.json`:
    `{"version", "timezone", "location_name", "retention_days",
    "statistics_ok", "probed_at"}` — no URL, no coordinates.
+5. **Control-plane sources** (feeds the hidden-controller sweeps, HA-A15):
+   - Add-ons: `ha_get_addon` list → record which of ESPHome, Node-RED,
+     AppDaemon, Pyscript, Zigbee2MQTT are installed.
+   - If ESPHome is present (add-on or esphome-platform entities exist), ask
+     the user ONCE (AskUserQuestion): "Where do your ESPHome device configs
+     live?" (local git checkout / mounted config/esphome/ path / not
+     available). A local path lets analyses inspect on-device automations
+     and sensor filters; "not available" is recorded and sweeps will report
+     on-device logic as UNVERIFIED.
+   - Cache to `cache/sources.json`:
+     `{"engines": ["node-red", ...], "esphome_config_dir": "<path>|null",
+     "zigbee": "z2m|zha|none", "probed_at"}`.
 
 ## CLAUDE.md installation
 
