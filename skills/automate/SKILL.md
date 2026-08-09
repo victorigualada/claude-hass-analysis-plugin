@@ -1,0 +1,69 @@
+---
+name: hass:automate
+description: Turn a validated insight into a Home Assistant automation, a routine helper sensor, or a deviation alert — full YAML shown, explicitly approved, then written via the sentinel-gated pipeline. The ONLY command that writes to the instance.
+effort: high
+argument-hint: "<insight or description> [--from <insight-doc>] [--type automation|helper|alert]"
+---
+
+# Insight → Instance (the only write path)
+
+Everything here is governed by the approval protocol in
+`automation-authoring` (references/identity-blueprints.md) and Iron Laws
+HA-A1/A9/A13/A14. No step may be skipped or reordered.
+
+## Step 1 — Ground the insight
+
+From `$ARGUMENTS`: a fresh finding (this session), `--from` an insight doc in
+`insights/`, or a free-text request. Load the pattern's context from
+`cache/semantics.json` when labeled — the label names the artifact
+("Routine · Going to bed"), and the dataset id/effect/date go into the
+description (AUT-34 provenance).
+
+## Step 2 — Consume the live best-practices guide (HA-A9)
+
+Call `ha_get_skill_guide` for the best-practices skill BEFORE drafting — it is
+versioned with the instance's ha-mcp and wins on current key names.
+
+## Step 3 — Draft
+
+Spawn **`automation-architect`** with the insight, the `--type`
+(automation | helper | alert; default automation), the topology cache path,
+and the proposals dir. It writes `proposals/<slug>.yaml` (the
+`automation-yaml-verifier` hook fires on that write — the architect fixes any
+findings before returning) and returns the slug + a 2-line rationale.
+
+## Step 4 — Validate (AUT-38/39)
+
+- Every entity_id in the proposal resolved against `cache/topology.json`;
+  unknowns re-checked via `ha_search`; still unknown ⇒ back to the architect.
+- Every template dry-run via `ha_eval_template`.
+
+## Step 5 — Show and ask
+
+Show the user the **complete YAML** (or the full diff, when modifying an
+existing automation — HA-A14), plus: what it does in one sentence, the insight
+provenance, and the mode rationale. Ask with AskUserQuestion: **Create it /
+Modify the draft / Discard**. No is a full answer — on Discard, delete or park
+the proposal and stop. N artifacts require N approvals; there is no batch yes.
+
+## Step 6 — Sentinel + write (only after an explicit yes)
+
+```bash
+printf '%s' '<slug>' > .claude/hass-analysis/.apply
+```
+
+Immediately call `ha_config_set_automation` (or `ha_config_set_helper` for
+`--type helper`) with the slug present in the payload (alias/description).
+The PreToolUse hook verifies and consumes the sentinel — one approval, one
+write. If the hook denies (slug mismatch): fix the payload; never work around
+the hook.
+
+## Step 7 — Readback and label
+
+- `ha_config_get_automation` readback; new entity state ≠ `unavailable`
+  (AUT-39 — that state means an invalid key).
+- Add the `generated` label + category via the registry (AUT-36).
+- Report the created entity_id. For `--type helper`, note that future
+  analyses now see the routine as a first-class signal.
+- Offer the natural follow-up: a routine helper after an automation, an alert
+  after a helper (`--type alert` triggers on the helper going off-schedule).
