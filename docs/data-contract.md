@@ -1,0 +1,125 @@
+# Dataset contract (v1)
+
+The single source of truth for how fetched Home Assistant data is laid out on
+disk. Producers: the `data-fetcher` agent (live MCP fetches) and
+`scripts/fixture_export.py` (recorder SQLite exports). Consumers: every script
+in `scripts/` and every analysis skill.
+
+Design thesis: **Claude fetches (MCP) → JSON files → scripts compute → compact
+summary → Claude interprets.** Scripts never call MCP (no token on disk); the
+main context never reads raw series (Iron Law HA-A7).
+
+## Layout
+
+```
+.claude/hass-analysis/data/<dataset_id>/
+├── manifest.json
+└── series/<entity_id>.json        # entity_id kept verbatim, dots included
+```
+
+`dataset_id` convention: `<YYYYMMDD-HHMM>_<scope-slug>_<window>` — e.g.
+`20260810-0930_living-room_7d`. Human-readable, sortable, unique enough.
+
+## manifest.json
+
+```json
+{
+  "contract": 1,
+  "dataset_id": "20260810-0930_living-room_7d",
+  "created": "2026-08-10T09:30:00+02:00",
+  "source": "history",
+  "period": null,
+  "start_time": "2026-08-03T00:00:00+02:00",
+  "end_time": "2026-08-10T09:00:00+02:00",
+  "timezone": "Europe/Madrid",
+  "entities": [
+    {
+      "entity_id": "sensor.living_room_temperature",
+      "domain": "sensor",
+      "device_class": "temperature",
+      "unit": "°C",
+      "kind": "numeric",
+      "area": "living_room",
+      "rows": 843,
+      "truncated": false,
+      "file": "series/sensor.living_room_temperature.json"
+    }
+  ]
+}
+```
+
+Field rules:
+
+- `contract` — schema version, currently `1`. Scripts refuse unknown versions.
+- `source` — `"history"` (raw state changes, ~10-day retention) or
+  `"statistics"` (permanent aggregates; requires `state_class`). One source per
+  dataset — never mix.
+- `period` — statistics only: `"5minute" | "hour" | "day" | "week" | "month" | "year"`.
+  `null` for history.
+- `timezone` — IANA name from `ha_get_overview`. Every timestamp in the dataset
+  is interpreted in (and should be serialized with) this zone. Naive
+  timestamps are rejected by the scripts (HA-A8).
+- `kind` — `numeric | binary | categorical`, inferred at fetch time:
+  - binary: `binary_sensor.*`, `switch.*`, `lock.*`, `input_boolean.*`,
+    `cover.*` (open/closed), `person.*`/`device_tracker.*` (home/not_home)
+  - numeric: states parse as floats
+  - categorical: everything else
+- `truncated` — `true` when the 1000-row-per-call cap was hit and pagination
+  was not exhausted. Scripts surface this in summaries.
+
+## Series files
+
+HA states are **strings**; history files keep them verbatim and scripts parse
+(`unavailable`/`unknown`/`none`/`""` → NaN).
+
+`source: "history"`:
+
+```json
+{
+  "entity_id": "sensor.living_room_temperature",
+  "kind": "numeric",
+  "unit": "°C",
+  "points": [
+    ["2026-08-03T00:03:11+02:00", "21.4"],
+    ["2026-08-03T00:41:02+02:00", "unavailable"],
+    ["2026-08-03T00:44:19+02:00", "21.2"]
+  ]
+}
+```
+
+`source: "statistics"` (per-period aggregate rows; numeric entities only):
+
+```json
+{
+  "entity_id": "sensor.living_room_temperature",
+  "kind": "numeric",
+  "unit": "°C",
+  "stats": [
+    {"start": "2026-08-03T00:00:00+02:00", "mean": 21.3, "min": 20.9, "max": 21.8, "sum": null, "state": null}
+  ]
+}
+```
+
+## Fetcher rules (enforced by the `hass-data-apis` skill)
+
+- Window > 10 days ⇒ `source="statistics"` (Iron Law HA-A6). Binary and
+  categorical entities have no statistics ⇒ always history, and long-window
+  claims about them are scoped to the retention window.
+- One entity per `ha_get_history` call, `limit=1000`, offset pagination
+  (offset > 0 requires a single entity_id). Proxy calls are sequential.
+- The fetcher returns to its parent ONLY: manifest path, entity count, and
+  per-entity row counts. Never series content (HA-A7).
+
+## Results layout
+
+Scripts write full results next to the data:
+
+```
+.claude/hass-analysis/reports/<dataset_id>/
+├── correlate.json       # full per-pair detail
+├── event_window.json
+├── data_quality.json
+└── charts/*.svg         # render_charts.py output
+```
+
+stdout carries only the compact summary (≤8 KB, top-K + skip counters).

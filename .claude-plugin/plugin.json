@@ -1,0 +1,11 @@
+{
+  "name": "hass-analysis",
+  "version": "1.0.0",
+  "description": "Home Assistant installation analysis — sensor correlations, event-anchored causality candidates, instance health, and insight-to-automation with statistical rigor (bundled Python compute, Iron Laws, read-only by default)",
+  "keywords": ["home-assistant", "analysis", "correlation", "causality", "recorder", "statistics", "automations", "ha-mcp"],
+  "author": {
+    "name": "Victor Igualada (structure based on work of Oliver Kriska)"
+  },
+  "homepage": "https://github.com/victorigualada/claude-hass-analysis-plugin",
+  "repository": "https://github.com/victorigualada/claude-hass-analysis-plugin"
+}

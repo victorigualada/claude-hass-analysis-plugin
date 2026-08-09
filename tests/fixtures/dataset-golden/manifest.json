@@ -1,0 +1,78 @@
+{
+ "contract": 1,
+ "dataset_id": "dataset-golden",
+ "created": "2026-08-09T22:33:03.922327+00:00",
+ "source": "statistics",
+ "period": "hour",
+ "start_time": "2025-04-29T14:00:00+00:00",
+ "end_time": "2025-11-17T08:00:00+00:00",
+ "timezone": "UTC",
+ "entities": [
+  {
+   "entity_id": "sensor.dn2103_battery_level",
+   "domain": "sensor",
+   "device_class": null,
+   "unit": "%",
+   "kind": "numeric",
+   "area": null,
+   "rows": 253,
+   "truncated": false,
+   "file": "series/sensor.dn2103_battery_level.json"
+  },
+  {
+   "entity_id": "sensor.dn2103_battery_temperature",
+   "domain": "sensor",
+   "device_class": null,
+   "unit": "\u00b0C",
+   "kind": "numeric",
+   "area": null,
+   "rows": 253,
+   "truncated": false,
+   "file": "series/sensor.dn2103_battery_temperature.json"
+  },
+  {
+   "entity_id": "sensor.dn2103_bluetooth_connection",
+   "domain": "sensor",
+   "device_class": null,
+   "unit": "connection(s)",
+   "kind": "numeric",
+   "area": null,
+   "rows": 252,
+   "truncated": false,
+   "file": "series/sensor.dn2103_bluetooth_connection.json"
+  },
+  {
+   "entity_id": "sensor.dn2103_light_sensor",
+   "domain": "sensor",
+   "device_class": null,
+   "unit": "lx",
+   "kind": "numeric",
+   "area": null,
+   "rows": 253,
+   "truncated": false,
+   "file": "series/sensor.dn2103_light_sensor.json"
+  },
+  {
+   "entity_id": "sensor.dn2103_sleep_confidence",
+   "domain": "sensor",
+   "device_class": null,
+   "unit": "%",
+   "kind": "numeric",
+   "area": null,
+   "rows": 253,
+   "truncated": false,
+   "file": "series/sensor.dn2103_sleep_confidence.json"
+  },
+  {
+   "entity_id": "sensor.dn2103_steps_sensor",
+   "domain": "sensor",
+   "device_class": null,
+   "unit": "steps",
+   "kind": "numeric",
+   "area": null,
+   "rows": 253,
+   "truncated": false,
+   "file": "series/sensor.dn2103_steps_sensor.json"
+  }
+ ]
+}

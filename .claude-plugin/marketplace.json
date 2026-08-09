@@ -1,0 +1,14 @@
+{
+  "name": "hass-analysis",
+  "owner": {
+    "name": "Victor Igualada",
+    "url": "https://github.com/victorigualada"
+  },
+  "plugins": [
+    {
+      "name": "hass-analysis",
+      "source": "./",
+      "description": "Home Assistant installation analysis — sensor correlations, event-anchored causality candidates, instance health, and insight-to-automation with statistical rigor"
+    }
+  ]
+}

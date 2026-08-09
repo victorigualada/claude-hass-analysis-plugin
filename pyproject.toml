@@ -1,0 +1,16 @@
+[project]
+name = "hass-analysis-scripts"
+version = "1.0.0"
+description = "Compute scripts for the hass-analysis Claude Code plugin (tests run via `uv run pytest tests/scripts/`)"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "scipy>=1.13",
+    "numpy>=1.26",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/scripts"]

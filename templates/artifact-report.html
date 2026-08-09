@@ -1,0 +1,174 @@
+<!--
+  hass-analysis report artifact — base template.
+
+  HOW TO USE (report-generator agent):
+  - Copy this file, replace every {{PLACEHOLDER}} and the EXAMPLE finding
+    section; delete these comments. Keep the CSS token system untouched so all
+    reports look consistent.
+  - Chart SVGs come from render_charts.py output (charts/*.svg) pasted inline —
+    they already use the CSS variables below. Hand-authored SVG is allowed only
+    for qualitative diagrams (causal chains), never for data.
+  - Verdict badge classes map 1:1 to hypothesis-verifier verdicts:
+      v-good → CONFIRMED-ASSOCIATION
+      v-cool → CAUSALITY-CANDIDATE
+      v-crit → REJECTED / misleading raw correlation
+  - The page is published with the Artifact tool; it must stay self-contained
+    (no external assets) and theme-aware (tokens below handle both).
+  - Never include the MCP URL, tokens, or home coordinates (HA-A10).
+-->
+<title>{{REPORT_TITLE}}</title>
+<style>
+  :root{
+    --paper:#f4f5f4; --panel:#fbfbfa; --ink:#1b2220; --muted:#5c6663; --faint:#8b9491;
+    --line:#dfe2df; --line-soft:#e9ebe8;
+    --accent:#c9821b;            /* instrument amber */
+    --accent-soft:#f0dcbe;
+    --good:#2f8f5b; --warn:#c9821b; --crit:#c9503a; --cool:#3a72a6;
+    --good-bg:#e5f0e8; --crit-bg:#f4e0dc; --cool-bg:#dfe9f2;
+    --mono:ui-monospace,"SF Mono",Menlo,"Cascadia Mono",Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --paper:#121614; --panel:#181d1b; --ink:#e7ebe8; --muted:#9aa4a0; --faint:#6b7570;
+      --line:#2a302d; --line-soft:#222825;
+      --accent:#e0a53f; --accent-soft:#3a2f18;
+      --good:#5cc08a; --warn:#e0a53f; --crit:#e0745c; --cool:#6fa6d6;
+      --good-bg:#16241c; --crit-bg:#2a1a16; --cool-bg:#152230;
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#121614; --panel:#181d1b; --ink:#e7ebe8; --muted:#9aa4a0; --faint:#6b7570;
+    --line:#2a302d; --line-soft:#222825;
+    --accent:#e0a53f; --accent-soft:#3a2f18;
+    --good:#5cc08a; --warn:#e0a53f; --crit:#e0745c; --cool:#6fa6d6;
+    --good-bg:#16241c; --crit-bg:#2a1a16; --cool-bg:#152230;
+  }
+  :root[data-theme="light"]{
+    --paper:#f4f5f4; --panel:#fbfbfa; --ink:#1b2220; --muted:#5c6663; --faint:#8b9491;
+    --line:#dfe2df; --line-soft:#e9ebe8;
+    --accent:#c9821b; --accent-soft:#f0dcbe;
+    --good:#2f8f5b; --warn:#c9821b; --crit:#c9503a; --cool:#3a72a6;
+    --good-bg:#e5f0e8; --crit-bg:#f4e0dc; --cool-bg:#dfe9f2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.55;
+    -webkit-font-smoothing:antialiased;font-size:16px}
+  .wrap{max-width:920px;margin:0 auto;padding:clamp(20px,4vw,56px) clamp(16px,4vw,40px)}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:600}
+  h1{font-size:clamp(30px,6vw,46px);line-height:1.03;letter-spacing:-.02em;margin:.35em 0 .3em;text-wrap:balance;font-weight:800}
+  h2{font-size:clamp(20px,3.4vw,26px);letter-spacing:-.015em;margin:0;font-weight:700;text-wrap:balance}
+  .lede{color:var(--muted);font-size:clamp(15px,2vw,17px);max-width:62ch;margin:0}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+  .chip{font-family:var(--mono);font-size:11.5px;color:var(--muted);background:var(--panel);
+    border:1px solid var(--line);border-radius:999px;padding:5px 11px;letter-spacing:.02em}
+  .chip b{color:var(--ink);font-weight:600}
+  .method{margin:30px 0 8px;padding:16px 18px;border-left:3px solid var(--accent);
+    background:var(--panel);border-radius:0 8px 8px 0}
+  .method p{margin:0;font-size:14.5px;color:var(--muted)}
+  .method b{color:var(--ink)}
+  section.finding{border-top:1px solid var(--line);padding:34px 0 6px;margin-top:8px}
+  .fhead{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+  .hid{font-family:var(--mono);font-size:12px;color:var(--faint);letter-spacing:.05em}
+  .verdict{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+    padding:4px 9px;border-radius:6px;white-space:nowrap}
+  .v-good{color:var(--good);background:var(--good-bg)}
+  .v-crit{color:var(--crit);background:var(--crit-bg)}
+  .v-cool{color:var(--cool);background:var(--cool-bg)}
+  .sub{color:var(--muted);font-size:14.5px;margin:.5em 0 18px;max-width:64ch}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+  @media(max-width:640px){.grid{grid-template-columns:1fr;gap:16px}}
+  .tiles{display:flex;flex-wrap:wrap;gap:10px}
+  .tile{flex:1 1 120px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .tile .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .tile .v{font-family:var(--mono);font-size:24px;font-weight:600;letter-spacing:-.01em;margin-top:3px;
+    font-variant-numeric:tabular-nums}
+  .tile .v small{font-size:13px;color:var(--muted);font-weight:500}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 16px 12px}
+  .card h3{margin:0 0 2px;font-size:13px;font-family:var(--mono);font-weight:600;letter-spacing:.03em;color:var(--muted)}
+  .card .cap{font-size:12px;color:var(--faint);margin:8px 0 0}
+  figure{margin:0}
+  svg{display:block;width:100%;height:auto;overflow:visible}
+  .txt-good{color:var(--good)} .txt-crit{color:var(--crit)} .txt-cool{color:var(--cool)} .txt-acc{color:var(--accent)}
+  .take{margin-top:16px;font-size:15px;display:flex;gap:10px;align-items:flex-start}
+  .take .mk{color:var(--accent);font-family:var(--mono);font-weight:700;flex:none}
+  .take b{font-weight:650}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:7px 9px;border-bottom:1px solid var(--line-soft)}
+  th:first-child,td:first-child{text-align:left}
+  th{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:600}
+  td.z{font-family:var(--mono);color:var(--ink)}
+  .foot{border-top:1px solid var(--line);margin-top:36px;padding-top:20px;color:var(--muted);font-size:13px}
+  .foot b{color:var(--ink)}
+  .foot ul{margin:8px 0 0;padding-left:18px} .foot li{margin:4px 0}
+  .status{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .st{font-family:var(--mono);font-size:11.5px;padding:5px 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel)}
+  .st .d{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:middle}
+</style>
+
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Home Assistant · {{INSTANCE_NAME}} · {{ANALYSIS_TYPE}}</div>
+    <h1>{{HEADLINE}}</h1>
+    <p class="lede">{{LEDE — one sentence: what was asked, what the data answered.}}</p>
+    <div class="meta">
+      <span class="chip"><b>{{N_ENTITIES}}</b> entities</span>
+      <span class="chip">window <b>{{WINDOW}}</b> · {{RESOLUTION}}</span>
+      <span class="chip">HA <b>{{HA_VERSION}}</b></span>
+      <span class="chip"><b>{{N_FINDINGS}}</b> findings</span>
+      <span class="chip">{{DATE}}</span>
+      <span class="chip">dataset <b>{{DATASET_ID}}</b></span>
+    </div>
+    <div class="method">
+      <p><b>Method.</b> {{METHOD — what was computed and what was conditioned on. Every
+      relationship is looked at twice: raw, and stratified by the confounder that
+      contaminates it. State the FDR threshold and any quality-gate exclusions.}}</p>
+    </div>
+  </header>
+
+  <!-- ============ EXAMPLE FINDING — duplicate per finding, then delete ============ -->
+  <section class="finding">
+    <div class="fhead">
+      <div><span class="hid">{{F1 · finding-slug}}</span><h2>{{Finding claim as a sentence}}</h2></div>
+      <span class="verdict v-good">{{CONFIRMED-ASSOCIATION · r 0.72 · q 0.003}}</span>
+    </div>
+    <p class="sub">{{Two sentences: what the relationship is, and the context that makes it
+    interpretable — time band, area, direction, lag.}}</p>
+    <div class="grid">
+      <figure class="card">
+        <h3>{{Chart title}}</h3>
+        <!-- paste a charts/*.svg snippet from render_charts.py here -->
+        <p class="cap">{{One-line caption stating what the chart shows.}}</p>
+      </figure>
+      <div>
+        <div class="tiles">
+          <div class="tile"><div class="k">effect</div><div class="v">{{0.72}}</div></div>
+          <div class="tile"><div class="k">n</div><div class="v">{{412}}</div></div>
+          <div class="tile"><div class="k">lag</div><div class="v">{{+8}} <small>min</small></div></div>
+          <div class="tile"><div class="k">q</div><div class="v">{{0.003}}</div></div>
+        </div>
+        <div class="take"><span class="mk">→</span><div>{{Takeaway: what the user can DO
+        with this — the automation, the helper, the fix. Bold the actionable part.}}</div></div>
+      </div>
+    </div>
+  </section>
+  <!-- ============ /EXAMPLE FINDING ============ -->
+
+  <div class="foot">
+    <b>Data-quality status</b>
+    <div class="status">
+      <span class="st"><span class="d" style="background:var(--good)"></span>{{applied fix / clean check}}</span>
+      <span class="st"><span class="d" style="background:var(--warn)"></span>{{warning found}}</span>
+      <span class="st"><span class="d" style="background:var(--crit)"></span>{{broken sensor found}}</span>
+    </div>
+    <p style="margin-top:16px"><b>Limits of this reading.</b></p>
+    <ul>
+      <li>{{Window/seasonality limit — e.g. 7 days in August; revalidate off-season.}}</li>
+      <li>{{Retention limit — binaries only live ~N days of raw history.}}</li>
+      <li>{{Sensor-coverage limit — which rooms/domains have no instrumentation.}}</li>
+      <li>{{Confounders considered and not ruled out.}}</li>
+    </ul>
+  </div>
+
+</div>
