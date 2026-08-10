@@ -40,6 +40,12 @@ it and stop.
   `/hass:automate`
 - Long multi-area campaign → run `/hass:map` first, then `/hass:correlate` per
   area; capture keepers with `/hass:compound`.
+- "what did you change / what was done to my instance / when did that happen"
+  → no command needed: read the session ledger,
+  `.claude/hass-analysis/audit/<date>-<session>.jsonl` (HA-A17), newest file
+  for the current session. It holds every write, approval, refusal and cache
+  update with timestamps and outcomes — quote it rather than recalling the
+  conversation, and include the failures and the blocked attempts.
 
 ## Iron Laws (digest — full text in docs/iron-laws.md)
 
@@ -47,4 +53,6 @@ Nothing changes without a per-action yes — `/hass:automate` authors,
 `/hass:fix` remediates, and approvals never escalate between writes,
 removals and irreversible actions. Analysis commands mutate nothing.
 Compute, never eyeball. Correlation ≠ causation. Data-quality gate first.
-Never leak the MCP secret.
+Never leak the MCP secret. Every change that does happen is in the session
+ledger under `.claude/hass-analysis/audit/`, written by hooks rather than by
+the agent that acted.

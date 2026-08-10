@@ -16,7 +16,11 @@ analysis.
 
 1. Collect: results JSONs under `reports/` (scoped per `$ARGUMENTS`),
    verified findings + verdicts from this session, labels/routines from
-   `cache/semantics.json`, quality gate outputs, insight docs touched today.
+   `cache/semantics.json`, quality gate outputs, insight docs touched today,
+   and — when the session changed anything — the ledger rows from
+   `.claude/hass-analysis/audit/` (HA-A17), which become a "Changes made"
+   section: timestamp, action, target, outcome. Read them; do not reconstruct
+   the list from the conversation.
 2. Spawn **`report-generator`** with all of it plus the report file path
    (`.claude/hass-analysis/reports/session-report.html` — stable, so the
    artifact URL survives updates). It assembles the template + chart

@@ -61,6 +61,15 @@ Then, inside your project: `/hass:init`.
   what is destroyed). Approvals are single-shot and never escalate across
   tiers: a write yes can never delete anything. Analysis commands mutate
   nothing at all.
+- **Everything it changes is written down** — every instance write, every
+  approval you granted, every action the gate refused, and every cache update
+  is appended by the hooks to a per-session ledger
+  (`.claude/hass-analysis/audit/<date>-<session>.jsonl`), with outcomes and
+  measured facts rather than the agent's account of its own work. The
+  end-of-session summaries are read back from it, so "what did you do to my
+  instance?" has an answer that does not depend on the conversation still
+  being in context. Reads are never logged, and neither are config blobs or
+  URLs — the file is safe to paste into an issue.
 - **It fixes, it doesn't lecture** — the default is to perform the repair via
   the API; sending you to click through the UI is reserved for what the API
   genuinely cannot do (reauth prompts, Zigbee pairing, vendor apps, physical

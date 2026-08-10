@@ -28,16 +28,34 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 [[ -n "$TOOL" ]] || exit 0
 
 proj="${CLAUDE_PROJECT_DIR:-$PWD}"
-. "$(dirname "${BASH_SOURCE[0]}")/instance-gate.sh"
+HERE="$(dirname "${BASH_SOURCE[0]}")"
+. "$HERE/instance-gate.sh"
 hass_gate "$proj" || exit 0
+. "$HERE/ha-call-classify.sh"
+. "$HERE/audit-lib.sh"
 
+SESSION=$(echo "$INPUT" | jq -r '.session_id // "unknown"' 2>/dev/null)
 SENTINEL="$proj/.claude/hass-analysis/.apply"
 MIN_TOKEN_LEN=6
 MAX_SENTINEL_BYTES=200
 
+# A refused mutation belongs in the ledger too: an attempt that never reached
+# the instance is still something the user is entitled to see afterwards.
+audit_denied() {   # audit_denied <reason-slug>
+  local tier=""
+  [[ "$TOOL" == mcp__*ha_* || "$TOOL" == mcp__home-assistant__* ]] && tier=$(ha_tier "$INPUT" "$TOOL")
+  ha_audit_append "$proj" "$SESSION" "denied" \
+    "$(jq -nc --arg tool "$TOOL" --arg reason "$1" --arg tier "$tier" \
+        --arg op "$(ha_effective_op "$INPUT" "$TOOL")" \
+        --argjson targets "$(ha_id_values "$INPUT" | grep -v '^$' | head -8 | jq -Rn '[inputs | .[0:120]]' 2>/dev/null || echo '[]')" \
+        '{tool: $tool, op: $op, targets: $targets, reason: $reason}
+         + (if $tier == "" then {} else {tier: $tier} end)')"
+}
+
 emit_block() {
   local reason="$1"
   local ctx="$2"
+  audit_denied "${3:-blocked}"
   jq -nc \
     --arg reason "$reason" \
     --arg ctx "$ctx" \
@@ -78,17 +96,9 @@ read_sentinel() {
   return 0
 }
 
-# Identifying argument values only — a token appearing in a free-text field
-# (comment, message, note) must not authorize anything.
-id_values() {
-  echo "$INPUT" | jq -r '
-    [ .tool_input, (.tool_input.arguments // {}) ]
-    | map(select(type == "object"))
-    | map(to_entries[] | select(.key | test(
-        "^(device_id|entity_id|entry_id|config_entry_id|subentry_id|target|identifier|slug|id|unique_id|alias|name|description|area_id|helper_id|automation_id|title)$"
-      )) | .value | tostring)
-    | flatten | join("\n")' 2>/dev/null
-}
+# Identifying argument values only (shared with the ledger — ha-call-classify.sh):
+# a token appearing in a free-text field must not authorize anything.
+id_values() { ha_id_values "$INPUT"; }
 
 approve_or_block() {   # approve_or_block <required_tier> <human_action>
   local need="$1" action="$2"
@@ -97,7 +107,8 @@ approve_or_block() {   # approve_or_block <required_tier> <human_action>
       emit_block \
 "BLOCKED (HA-A1): the pending approval is a '$SENT_TIER' approval; this is a '$need' action.
 Approvals are per-action and never escalate between tiers." \
-"The call was blocked: the pending .apply approval belongs to the '$SENT_TIER' tier and this call needs a '$need' approval. Ask the user for THIS action specifically — stating what changes, what is lost and how to undo it — then write the correctly-tiered sentinel. Never reuse an approval across tiers."
+"The call was blocked: the pending .apply approval belongs to the '$SENT_TIER' tier and this call needs a '$need' approval. Ask the user for THIS action specifically — stating what changes, what is lost and how to undo it — then write the correctly-tiered sentinel. Never reuse an approval across tiers." \
+"tier-mismatch"
     fi
     if [[ -n "$SENT_TARGET" ]] && id_values | grep -qF -- "$SENT_TARGET"; then
       rm -f "$SENTINEL"   # single-shot: consumed by the action it approved
@@ -106,55 +117,35 @@ Approvals are per-action and never escalate between tiers." \
     emit_block \
 "BLOCKED (HA-A1): the approval names a different target ('$SENT_TARGET') than this call.
 Targets are matched against identifying arguments, not free text." \
-"The call was blocked: the approved target is absent from this call's identifying arguments (device_id, entity_id, entry_id, target, alias, ...). Each target is approved individually — run the approval for THIS target. Do not restate the token in an unrelated field to satisfy the check."
+"The call was blocked: the approved target is absent from this call's identifying arguments (device_id, entity_id, entry_id, target, alias, ...). Each target is approved individually — run the approval for THIS target. Do not restate the token in an unrelated field to satisfy the check." \
+"target-mismatch"
   fi
   emit_block \
 "BLOCKED (HA-A1): $action requires an explicit user approval first.
 Show exactly what changes (and for removals: the blast radius and the undo),
 get a yes, then write the single-shot sentinel." \
-"The call was blocked (Iron Law HA-A1). It IS permitted once the user approves THIS action: /hass:automate authors new automations and helpers, /hass:fix performs remediations including removals. Show the exact change, get an explicit yes, write the sentinel ('<slug>' for a write, 'delete:<target>' for a removal, 'irreversible:<scope>' for a purge or restore), then repeat the call. Do not retry without the approval."
+"The call was blocked (Iron Law HA-A1). It IS permitted once the user approves THIS action: /hass:automate authors new automations and helpers, /hass:fix performs remediations including removals. Show the exact change, get an explicit yes, write the sentinel ('<slug>' for a write, 'delete:<target>' for a removal, 'irreversible:<scope>' for a purge or restore), then repeat the call. Do not retry without the approval." \
+"no-approval"
 }
 
 # ---------------------------------------------------------------------------
 # Home Assistant MCP tools
 # ---------------------------------------------------------------------------
 if [[ "$TOOL" == mcp__*ha_* || "$TOOL" == mcp__home-assistant__* ]]; then
-  short="${TOOL##*__}"
-  # Effective operation: proxies name the real tool in tool_input.name.
-  inner=$(echo "$INPUT" | jq -r '.tool_input.name // empty' 2>/dev/null)
-  op="${inner:-$short}"
-  action_field=$(echo "$INPUT" | jq -r '
-    [ .tool_input, (.tool_input.arguments // {}) ]
-    | map(select(type == "object"))
-    | map(.action // .mode // .operation // .service // .ws_command // empty)
-    | join(" ")' 2>/dev/null)
-
-  is_read() {   # a call is a read only if BOTH the outer tool and the
-                # effective op are reads
-    [[ "$1" =~ ^(ha_get_|ha_config_get_|ha_list_|ha_search$|ha_search_tools$|ha_eval_template$|ha_call_read_tool$|ha_get_skill_guide$) ]]
-  }
-
-  if is_read "$short" && is_read "$op"; then
-    exit 0
-  fi
-
-  # --- irreversible ---------------------------------------------------------
-  if [[ "$action_field" == *recorder.purge* || "$op" == *recorder.purge* ]]; then
-    approve_or_block irreversible "a recorder purge (permanently destroys recorded history)"
-  fi
-  if [[ "$op" == *backup* && "$action_field" == *restore* ]]; then
-    approve_or_block irreversible "a backup restore (rolls the whole instance back)"
-  fi
-
-  # --- destructive ----------------------------------------------------------
-  if [[ "$op" == ha_remove_* || "$op" == ha_config_remove_* || "$op" == ha_delete_* \
-        || "$op" == "ha_call_delete_tool" \
-        || ( "$op" == ha_manage_* && "$action_field" =~ (delete|remove) ) ]]; then
-    approve_or_block destructive "a removal"
-  fi
-
-  # --- write (default for anything not allowlisted as a read) ---------------
-  approve_or_block write "an instance write"
+  # Tiering lives in ha-call-classify.sh, shared with the ledger: the gate and
+  # the audit log must never disagree about what counts as a mutation.
+  case "$(ha_tier "$INPUT" "$TOOL")" in
+    read)         exit 0 ;;
+    irreversible)
+      # Name the specific destruction — "irreversible" alone tells the user nothing.
+      if [[ "$(ha_action_field "$INPUT")$(ha_effective_op "$INPUT" "$TOOL")" == *recorder.purge* ]]; then
+        approve_or_block irreversible "a recorder purge (permanently destroys recorded history)"
+      else
+        approve_or_block irreversible "a backup restore (rolls the whole instance back)"
+      fi ;;
+    destructive)  approve_or_block destructive "a removal" ;;
+    *)            approve_or_block write "an instance write" ;;
+  esac
 fi
 
 # ---------------------------------------------------------------------------

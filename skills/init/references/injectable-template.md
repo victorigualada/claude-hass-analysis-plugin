@@ -45,6 +45,11 @@ in `cache/topology.json` (refresh with `/hass:map --refresh`).
    all-clear is confirmed with a second, differently shaped query
    (`ha_search`'s `state_filter` is a STRING — a list silently matches
    nothing and reports success).
+11. **EVERY CHANGE IS IN THE LEDGER** — the hooks append every instance write,
+   approval, refused mutation and cache update to
+   `.claude/hass-analysis/audit/<date>-<session>.jsonl`. "What did you change"
+   is answered by reading that file — including failures and denials — never
+   by recalling the conversation.
 
 ## Commands
 
@@ -66,8 +71,8 @@ in `cache/topology.json` (refresh with `/hass:map --refresh`).
 - Findings from `/hass:health`, `/hass:investigate` and
   `/hass:audit-automations` are actionable: offer `/hass:fix` rather than a
   list of UI instructions.
-- `.claude/hass-analysis/backups/` (pre-patch config blobs) and `.apply`
-  belong in the project `.gitignore`.
+- `.claude/hass-analysis/backups/` (pre-patch config blobs), `audit/` (the
+  session ledger) and `.apply` belong in the project `.gitignore`.
 - Verification is work, not a plan: wait for the agent inside the turn and act
   on the result. A turn ends with work done or a named blocker — never with
   "this will run once the fetch finishes". Nothing fires on its own.

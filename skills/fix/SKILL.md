@@ -68,6 +68,20 @@ queue and is reported — never silently continue.
 
 ## Step 5 — Close
 
+Build the summary table **from the session ledger, not from memory** (HA-A17)
+— the hooks recorded every write, approval and refusal as it happened:
+
+```bash
+jq -r 'select(.event=="instance_write" or .event=="denied")
+       | [.ts, .event, .tier // "-", .op, (.targets|join(",")), .result // .reason]
+       | @tsv' .claude/hass-analysis/audit/*-"$CLAUDE_SESSION_ID".jsonl
+```
+
+(no `CLAUDE_SESSION_ID` in the environment ⇒ take the newest file in
+`audit/`). Rows the ledger has and you don't remember are still yours to
+report; a fix you believe you made that has no row did not happen — say so and
+re-verify. Failed and blocked actions appear in the table too.
+
 Summary table (action, target, result, undo), what still needs the user, and
 `/hass:compound` for instance quirks worth remembering (a device that dies
 weekly is a pattern, not an incident). Offer `/hass:health` to re-scan.

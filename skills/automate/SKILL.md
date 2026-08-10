@@ -81,7 +81,11 @@ the hook.
 - `ha_config_get_automation` readback; new entity state ≠ `unavailable`
   (AUT-39 — that state means an invalid key).
 - Add the `generated` label + category via the registry (AUT-36).
-- Report the created entity_id. For `--type helper`, note that future
+- Report the created entity_id, and confirm it against the session ledger
+  (HA-A17): the `instance_write` row for this slug is the record of what the
+  instance received — `.claude/hass-analysis/audit/` holds it, and a
+  `result: "error"` row means the readback above is describing something that
+  did not land. For `--type helper`, note that future
   analyses now see the routine as a first-class signal.
 - Offer the natural follow-up: a routine helper after an automation, an alert
   after a helper (`--type alert` triggers on the helper going off-schedule).

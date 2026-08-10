@@ -19,6 +19,7 @@ main context never reads raw series (Iron Law HA-A7).
 ├── insights/       # compound docs
 ├── proposals/      # generated YAML awaiting approval
 ├── backups/        # pre-patch config blobs
+├── audit/          # <YYYYMMDD>-<session_id>.jsonl — the session ledger
 ├── scratchpad.md
 └── .apply          # single-shot approval sentinel (HA-A1), never committed
 ```
@@ -30,6 +31,41 @@ disk, no patch — verbatim as read back, since the post-write comparison is
 byte-level. HA-A10 applies: dashboard blobs routinely carry coordinates,
 webhook URLs and tokens, so backups stay local, are gitignored, and are never
 quoted into reports or insights (the user sees the diff, not the blob).
+
+## The session ledger (`audit/`, Iron Law HA-A17)
+
+One append-only JSONL file per session, `audit/<YYYYMMDD>-<session_id>.jsonl`,
+written by hooks (`audit-log.sh` for outcomes, `block-instance-writes.sh` for
+denials) — never by the agent that performed the action. One event per line:
+
+| `event` | Emitted when | Key fields |
+|---|---|---|
+| `approval` | the `.apply` sentinel is minted | `tier`, `token` |
+| `instance_write` | any HA MCP call the gate does not classify as a read returns | `tool`, `op` (effective, proxies unwrapped), `tier`, `targets[]`, `action`, `result`, `note` |
+| `denied` | the gate refuses a mutation | `tool`, `op`, `targets[]`, `reason` (`no-approval` \| `tier-mismatch` \| `target-mismatch` \| `blocked`) |
+| `cache_write` | a `cache/` artifact is written or removed | `tool`, `path`, `bytes`, plus `built`/`areas`/`entities`/`partial` for `topology.json` |
+
+Every line also carries `ts` (tz-aware, HA-A8) and `session`.
+
+```json
+{"ts":"2026-08-10T18:41:07+02:00","session":"a1b2","event":"instance_write","tool":"mcp__home-assistant__ha_call_delete_tool","op":"ha_remove_device","tier":"destructive","targets":["e4b06322b60c"],"result":"ok"}
+```
+
+Rules that make it usable:
+
+- **Outcomes, not intentions.** Records are written after the call, with its
+  result; cache facts are measured from the file on disk, not taken from the
+  command that claimed to write it (HA-A16). A Bash command merely *naming* a
+  cache file logs nothing.
+- **Identifying fields only** (HA-A10): `entity_id`, `device_id`, `entry_id`,
+  alias, title, path. Never a config blob, never a URL — URL-shaped text in an
+  error is redacted before it lands.
+- `cache/registry/` is excluded: those are per-area worker part files
+  superseded by the merge, and the merge's `topology.json` write *is* logged.
+  Datasets under `data/` are not logged either — they are reads.
+- Consumers (`/hass:fix`, `/hass:automate`, `/hass:report`, any "what did you
+  change" question) read this file instead of recalling the session, and quote
+  failures and denials alongside successes.
 
 ## Cache freshness (every consumer of `cache/topology.json`)
 

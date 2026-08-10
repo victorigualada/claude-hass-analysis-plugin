@@ -213,3 +213,33 @@ with work done or an explicit blocker — never with scheduled intentions
 expected-vs-actual entity diff); `data_quality.py` computes rates over the
 captured span and reports the gate population; the rest is orchestration
 doctrine in the skills.
+
+### HA-A17 — EVERY CHANGE IS IN THE LEDGER
+Nothing the plugin changes is knowable only from the conversation. Every
+instance mutation, every approval minted, every refused mutation and every
+update to a cache artifact is appended to the session ledger
+(`.claude/hass-analysis/audit/<date>-<session>.jsonl`, format in
+[data-contract.md](data-contract.md)) — written by hooks, not by the agent
+that acted, because a component's account of its own work is not evidence
+about that work (HA-A16).
+
+Consequences:
+- **Summaries are read, not remembered.** The "what was done" table at the end
+  of `/hass:fix` and `/hass:automate`, and any later "what changed on this
+  instance", comes from the ledger. A change absent from the ledger did not
+  happen; a change present in it is reported even if it failed or was
+  reverted.
+- **Failures and denials stay in.** A write that errored and an action the
+  gate refused are both part of the record. A ledger that only shows successes
+  answers the wrong question.
+- **The ledger is safe to read out.** It carries identifying arguments
+  (`entity_id`, `device_id`, alias, path) and measured facts (bytes, entity
+  counts) — never config blobs, never URLs (HA-A10). Config bodies live in
+  `backups/`, diffs are shown to the user, and neither goes to the log.
+- **Reads are not logged.** An audit trail of everything is an audit trail of
+  nothing.
+**Mechanical check**: yes — `hooks/scripts/audit-log.sh` records outcomes on
+PostToolUse/PostToolUseFailure and `block-instance-writes.sh` records denials;
+both tier calls through the shared `ha-call-classify.sh`, so the gate and the
+ledger cannot disagree about what counts as a mutation. Deriving user-facing
+summaries from the ledger is skill doctrine.
