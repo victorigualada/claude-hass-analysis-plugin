@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 .DS_Store
+
+# Plugin runtime state: datasets, reports, config backups, approval sentinel.
+.claude/hass-analysis/
