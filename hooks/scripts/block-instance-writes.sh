@@ -96,9 +96,8 @@ read_sentinel() {
   return 0
 }
 
-# Identifying argument values only (shared with the ledger — ha-call-classify.sh):
-# a token appearing in a free-text field must not authorize anything.
-id_values() { ha_id_values "$INPUT"; }
+# Target matching lives in ha-call-classify.sh, shared with the ledger: ids are
+# matched exactly, human text by substring, and nothing else is looked at.
 
 approve_or_block() {   # approve_or_block <required_tier> <human_action>
   local need="$1" action="$2"
@@ -110,7 +109,7 @@ Approvals are per-action and never escalate between tiers." \
 "The call was blocked: the pending .apply approval belongs to the '$SENT_TIER' tier and this call needs a '$need' approval. Ask the user for THIS action specifically — stating what changes, what is lost and how to undo it — then write the correctly-tiered sentinel. Never reuse an approval across tiers." \
 "tier-mismatch"
     fi
-    if [[ -n "$SENT_TARGET" ]] && id_values | grep -qF -- "$SENT_TARGET"; then
+    if ha_target_matches "$INPUT" "$SENT_TARGET"; then
       rm -f "$SENTINEL"   # single-shot: consumed by the action it approved
       exit 0
     fi
@@ -154,7 +153,9 @@ fi
 # ---------------------------------------------------------------------------
 if [[ "$TOOL" == "Write" || "$TOOL" == "Edit" || "$TOOL" == "NotebookEdit" ]]; then
   FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
-  if [[ "$FILE" == */.claude/hass-analysis/.apply ]]; then
+  # Absolute, relative and traversal spellings all name the same sentinel.
+  # Matching one spelling is matching none.
+  if [[ "$FILE" == *".claude/hass-analysis/"*".apply" || "$FILE" == *"/.apply" || "$FILE" == ".apply" ]]; then
     emit_block \
 "BLOCKED (HA-A1): the approval sentinel is not an editable file.
 It is written by the approval flow after the user says yes." \
