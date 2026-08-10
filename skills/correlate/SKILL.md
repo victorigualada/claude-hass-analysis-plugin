@@ -14,8 +14,11 @@ verdict without the hidden-controller sweep (HA-A15).
 
 ## Step 1 — Scope
 
-Resolve `$ARGUMENTS` against `cache/topology.json` (spawn `topology-mapper`
-first if missing/stale). An area name → its analyzable entities (numeric +
+Preflight `cache/topology.json` per the freshness table in
+`docs/data-contract.md` (missing / `partial: true` / `built` > 30d / named
+area absent) — a stale map means the whole pipeline computes real numbers
+about the wrong entities. Then resolve `$ARGUMENTS` against it. An area name
+→ its analyzable entities (numeric +
 binary, categorical excluded-and-said); `--all` → whole house, but warn about
 pair-count explosion and prefer per-area passes over one giant matrix.
 Confirm the resolved entity list with the user if ambiguous (wrong scope =

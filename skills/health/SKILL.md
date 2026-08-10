@@ -24,6 +24,10 @@ scope instead of the instance. Resolve the user's words against
 sensor.* numeric entities in 6 areas"), and exclude config domains unless the
 user asked for them.
 
+Preflight the cache first (freshness table in `docs/data-contract.md`) — on
+a health sweep specifically, a stale map manufactures findings: entities
+removed in HA still sit in `topology.json` and grade as dead devices.
+
 ### 1. Instance level (sequential MCP reads)
 
 - `ha_call_read_tool(name="ha_get_system_health")` — component status.

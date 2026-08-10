@@ -31,6 +31,9 @@ Rules:
   (disabled in the registry). Not data loss, not analyzable.
 - `_`-prefixed filenames are never parsed as areas.
 - statistics availability = the `state_class` attribute (no probe fetches).
+- `digests` mirror what a one-call template probe can recompute against the
+  live instance (see the /hass:map cache check), so membership staleness is
+  detectable — and localizable to an area — without a full re-dump.
 
 Exit codes: 0 = merged + reconciliation exact; 1 = reconciliation mismatch
 (topology.json still written, `partial` forced true); 2 = usage/input error.
@@ -39,6 +42,7 @@ Exit codes: 0 = merged + reconciliation exact; 1 = reconciliation mismatch
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from datetime import datetime, timezone
@@ -60,6 +64,18 @@ def infer_kind(domain: str, device_class: str, unit: str, state_class: str) -> s
             return "numeric"
         return "categorical"
     return "categorical"
+
+
+def digest_ids(ids) -> str:
+    """md5 over a sorted, comma-joined id list.
+
+    Mirrors exactly what one template render can compute against the live
+    instance (`area_entities(a) | sort | join(',') | md5`), so a probe result
+    and the cached value never disagree for formatting reasons. A change
+    detector, not a security primitive — hence usedforsecurity=False, which
+    also keeps it working on FIPS-enabled hosts.
+    """
+    return hashlib.md5(",".join(sorted(ids)).encode(), usedforsecurity=False).hexdigest()
 
 
 def parse_attr_line(line: str) -> tuple[str | None, dict] | None:
@@ -230,6 +246,31 @@ def main() -> int:
     recon_ok = per_area_sum + len(no_area) == counts["entities"] and not dupes
     partial = bool(problems) or not recon_ok
 
+    # --- membership digests (freshness-probe targets) ------------------------
+    # The /hass:map cache check re-computes these live and compares. A
+    # mismatch localizes the stale level — the area SET (rebuild: the batch
+    # plan derives from it), one area (scoped --areas refresh), or the
+    # no-area bucket (Phase C only). Counts ride along as the degraded
+    # comparison when the md5 template filter is unavailable.
+    # Zero-entity areas are excluded on BOTH sides: HA's `areas()` lists every
+    # registry area including empty ones, but a batched render emits no line
+    # for an empty area so it never reaches `areas` here. Counting them one
+    # side only would mismatch the area digest on every run and force a
+    # pointless rebuild. Nothing is lost — an empty area is unanalyzable.
+    live_areas = {name: a for name, a in areas.items() if a["entities"]}
+    digests = {
+        "algorithm": "md5(sorted ids joined with ','), zero-entity areas excluded",
+        "areas": digest_ids(live_areas),
+        "per_area": {
+            name: {
+                "count": len(a["entities"]),
+                "digest": digest_ids(e["entity_id"] for e in a["entities"]),
+            }
+            for name, a in sorted(live_areas.items())
+        },
+        "no_area": {"count": len(no_area), "digest": digest_ids(no_area)},
+    }
+
     topology = {
         "built": datetime.now(timezone.utc).isoformat(),
         "ha_version": ha_version,
@@ -240,6 +281,7 @@ def main() -> int:
         "areas": {name: a for name, a in sorted(areas.items())},
         "no_area": sorted(no_area.values(), key=lambda e: e["entity_id"]),
         "counts": counts,
+        "digests": digests,
     }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

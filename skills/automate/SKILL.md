@@ -40,6 +40,20 @@ findings before returning) and returns the slug + a 2-line rationale.
 
 - Every entity_id in the proposal resolved against `cache/topology.json`;
   unknowns re-checked via `ha_search`; still unknown ⇒ back to the architect.
+- **Then confirm every entity_id LIVE** — one render, before any approval is
+  requested. The cache check alone can't protect a write: an entity deleted
+  in HA still sits in a stale `topology.json`, passes resolution, and ships
+  an automation that silently never fires.
+
+  ```jinja2
+  {% for e in ['<EID_1>', '<EID_2>'] %}{{ e }}|{{ 'MISSING' if states[e] is none else states(e) }}
+  {% endfor %}
+  ```
+
+  `states[e] is none` is the existence test — `has_value()` conflates a
+  deleted entity with a merely unavailable one, and unavailable is a normal
+  state for a battery device. Any `MISSING` ⇒ back to the architect, and
+  refresh the map.
 - Every template dry-run via `ha_eval_template`.
 
 ## Step 5 — Show and ask

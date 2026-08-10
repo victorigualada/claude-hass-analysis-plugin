@@ -1,5 +1,6 @@
 """Tests for merge_topology.py — the persistence-inversion merge."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -135,6 +136,86 @@ def test_batched_and_single_area_files_mix(tmp_path):
     topo = json.loads((tmp_path / "t.json").read_text())
     assert "garage" in topo["areas"]
     assert topo["counts"]["entities"] == 10
+
+
+def probe_digest(*ids: str) -> str:
+    """What ONE `| sort | join(',') | md5` template render produces.
+
+    Computed independently of the script so these tests pin the wire format
+    the /hass:map freshness probe depends on — if the merge ever changes how
+    it digests, the probe stops agreeing with the cache and every check
+    reports a false change.
+    """
+    return hashlib.md5(",".join(sorted(ids)).encode()).hexdigest()
+
+
+def test_digests_match_probe_format(tmp_path):
+    reg = build_registry(tmp_path)
+    out = tmp_path / "topology.json"
+    rc, _ = run_script("merge_topology", "--registry", str(reg), "--out", str(out))
+    assert rc == 0
+    digests = json.loads(out.read_text())["digests"]
+
+    assert digests["areas"] == probe_digest("kitchen", "living_room")
+    assert digests["per_area"]["kitchen"] == {
+        "count": 3,
+        "digest": probe_digest("sensor.kitchen_humidity", "switch.kitchen_kettle",
+                               "sensor.kitchen_mode"),
+    }
+    # Disabled entities are NOT live membership — a template probe can't see
+    # them, so they must not leak into the digest.
+    assert "sensor.kitchen_old_disabled" not in json.dumps(digests)
+    assert digests["no_area"] == {
+        "count": 2,
+        "digest": probe_digest("sensor.orphan_pressure", "device_tracker.phone_victor"),
+    }
+
+
+def test_digest_detects_rename_that_counts_miss(tmp_path):
+    """The case that motivates digests: same counts, different entities."""
+    before = tmp_path / "before.json"
+    reg = build_registry(tmp_path)
+    run_script("merge_topology", "--registry", str(reg), "--out", str(before))
+
+    # One entity renamed in HA — every count is identical.
+    reg2 = build_registry(tmp_path / "after")
+    (reg2 / "attrs" / "kitchen.txt").write_text(
+        "sensor.kitchen_humidity|humidity|%|measurement\n"
+        "switch.kitchen_boiler|||\n"          # was switch.kitchen_kettle
+        "sensor.kitchen_mode|||\n"
+    )
+    after = tmp_path / "after.json"
+    run_script("merge_topology", "--registry", str(reg2), "--out", str(after))
+
+    d1 = json.loads(before.read_text())["digests"]
+    d2 = json.loads(after.read_text())["digests"]
+    assert d1["per_area"]["kitchen"]["count"] == d2["per_area"]["kitchen"]["count"]
+    assert d1["per_area"]["kitchen"]["digest"] != d2["per_area"]["kitchen"]["digest"]
+    assert d1["areas"] == d2["areas"]          # area set unchanged → scoped refresh
+    assert d1["per_area"]["living_room"] == d2["per_area"]["living_room"]
+
+
+def test_zero_entity_areas_excluded_from_digests(tmp_path):
+    """HA's areas() lists empty registry areas; batched renders never emit
+    them. Counting them here would mismatch the probe on every run."""
+    reg = build_registry(tmp_path)
+    (reg / "attrs" / "sala_de_estar.txt").write_text("")   # area exists, no entities
+    out = tmp_path / "t.json"
+    run_script("merge_topology", "--registry", str(reg), "--out", str(out))
+    topo = json.loads(out.read_text())
+
+    assert "sala_de_estar" in topo["areas"]                # still inventoried
+    assert "sala_de_estar" not in topo["digests"]["per_area"]
+    assert topo["digests"]["areas"] == probe_digest("kitchen", "living_room")
+
+
+def test_area_set_change_shows_in_areas_digest(tmp_path):
+    reg = build_registry(tmp_path)
+    (reg / "attrs" / "garage.txt").write_text("cover.garage_door|garage||\n")
+    out = tmp_path / "t.json"
+    run_script("merge_topology", "--registry", str(reg), "--out", str(out))
+    digests = json.loads(out.read_text())["digests"]
+    assert digests["areas"] == probe_digest("kitchen", "living_room", "garage")
 
 
 def test_entities_without_attrs_area_reported(tmp_path):

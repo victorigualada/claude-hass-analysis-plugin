@@ -43,15 +43,56 @@ domains) into one call. Target for a ~2,700-entity / ~20-area instance:
 **~15–25 MCP calls, ONE worker, ~10 min** — floors (1) + area batches (~5–8)
 + no-area batches (~4–8), everything else is merge-script work.
 
+The freshness probe (step 1) is 1–2 calls because it renders one line per
+AREA and reads no attributes — an order of magnitude under a rebuild, which
+is what makes checking cheaper than assuming.
+
 ## Workflow
 
-1. **Cache check** — `cache/topology.json` younger than 7 days, `partial:
-   false`, and no `--refresh` ⇒ print its summary and stop. `--areas a,b`
-   scopes a refresh to those areas only (re-render just their batches, keep
-   the rest of the registry files, re-merge) — the cheap path when one room
-   changed.
-2. **Clean slate** on refresh: remove `cache/registry/` contents (stale part
-   files poison the merge).
+1. **Cache check** — missing `cache/topology.json`, `partial: true`, or
+   `--refresh` ⇒ full build. `--areas a,b` forces a scoped refresh of those
+   areas. Otherwise **probe before trusting it** — age alone can't see a
+   renamed entity, and a fresh-looking file that resolves entity_ids wrongly
+   is worse than no cache:
+
+   ```jinja2
+   {% set ns = namespace(a=[]) %}{% for a in areas() if area_entities(a) | count > 0 %}{{ a }}|{{ area_entities(a) | count }}|{{ area_entities(a) | sort | join(',') | md5 }}
+   {% set ns.a = ns.a + [a] %}{% endfor %}_areas|{{ ns.a | count }}|{{ ns.a | sort | join(',') | md5 }}
+   ```
+
+   ONE `ha_eval_template` call (output is one line per area, not per entity;
+   verified at ~1,600 entities / 22 areas, well inside the 20s timeout). The
+   `count > 0` filter is load-bearing: `areas()` includes empty registry
+   areas that a batched render never emits, and the merge excludes them too —
+   drop the filter and the area digest mismatches forever.
+   Compare against `digests` in topology.json — the merge writes exactly this
+   format, so a mismatch is a real change, never a formatting artifact:
+
+   | Probe vs `digests` | Action |
+   |---|---|
+   | `_areas` line ≠ `digests.areas` | **full rebuild** — the area list drives the batch plan |
+   | some `per_area[a].digest` differ | **scoped refresh** of just those areas |
+   | all match, `built` < 30 days | print summary, **stop** |
+   | all match, `built` ≥ 30 days | **full refresh** — see the blind spot below |
+
+   The digest covers membership only. Metadata drift — a `state_class` added
+   in HA settings, which flips `has_statistics` and with it the HA-A6
+   history-vs-statistics routing — leaves every digest identical, and it's
+   the change step 10 tells users to go make. That residual is what the age
+   bound is for; membership being verified is why 30 days is safe.
+
+   No-area entities need their own render (`{% for s in states if
+   area_id(s.entity_id) is none %}`) when the cached `digests.no_area.count`
+   is non-zero; a mismatch re-runs **Phase C only**. If `md5` errors on an
+   older instance, fall back to the `count` column and treat a match as weak
+   evidence — renames and one-in/one-out swaps net to zero. A probe that
+   errors or times out ⇒ treat the cache as stale; never infer freshness from
+   a failed check.
+2. **Clean slate** — full refresh: remove `cache/registry/` contents (stale
+   part files poison the merge). Scoped refresh: remove only the target
+   areas' `attrs/<area>.txt`, their `batch*.txt` (re-render those batches
+   whole), and their `entities/<area>.part*.jsonl` — everything else stays
+   and is re-merged as-is.
 3. **Phase F — floors**: spawn `topology-mapper` (task `floors`). Verify
    `registry/floors.json` exists; extract the area list — it drives the
    batches and the final `--expected-areas`.

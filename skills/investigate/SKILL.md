@@ -13,7 +13,10 @@ throughout. Read the evidence literally and check the obvious first.
 ## Step 1 — Locate the occurrence
 
 Resolve the entity from the question (topology + `ha_search`; ask if
-ambiguous). Find the exact state change in `ha_get_logs`
+ambiguous). Cache staleness is self-correcting here — the logbook read that
+follows hits the live instance, so a wrong entity_id fails loudly rather than
+producing a plausible answer; no preflight needed. Find the exact state
+change in `ha_get_logs`
 (`source="logbook"`, `entity_id=`, `hours_back` from `--when`, else 24h).
 Anchor timestamp = the change itself.
 

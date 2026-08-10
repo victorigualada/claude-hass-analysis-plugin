@@ -15,8 +15,9 @@ candidate effect (HA-A4 still applies — candidate, never "proof").
 
 ## Step 1 — Resolve the anchor
 
-Parse the phrase → entity + state onset. Use `cache/topology.json` +
-`ha_search` (e.g. "front door opens" → `binary_sensor.front_door` → `on`).
+Parse the phrase → entity + state onset. Use `cache/topology.json`
+(preflight it — freshness table in `docs/data-contract.md`) + `ha_search`
+(e.g. "front door opens" → `binary_sensor.front_door` → `on`).
 v1 anchors must be binary entities. If several entities match, ask the user
 (AskUserQuestion) — a wrong anchor invalidates the whole run.
 

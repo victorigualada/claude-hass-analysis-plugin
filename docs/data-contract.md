@@ -31,6 +31,30 @@ byte-level. HA-A10 applies: dashboard blobs routinely carry coordinates,
 webhook URLs and tokens, so backups stay local, are gitignored, and are never
 quoted into reports or insights (the user sees the diff, not the blob).
 
+## Cache freshness (every consumer of `cache/topology.json`)
+
+A cache that looks fine and resolves entity_ids wrongly is worse than no
+cache: the run completes, the numbers are real, and they describe the wrong
+entities. So **any command that resolves scope against `topology.json`
+preflights it** — cheap, local, no MCP call:
+
+| Condition | Meaning | Action |
+|---|---|---|
+| file missing | never mapped | run `/hass:map` first |
+| `partial: true` | the merge itself flagged gaps (`problems[]` says which) | `/hass:map --refresh`; proceeding is only OK if the target areas are outside `problems` — say so |
+| `built` older than 30 days | membership unverified since | say so in one line, offer `/hass:map`, continue if the user is fine with it |
+| a named area absent from `areas` | renamed, emptied, or never dumped | do NOT silently fall back to a fuzzy match — ask |
+
+Freshness beyond this is `/hass:map`'s job: it re-derives the live membership
+digests (`digests`) with one template render and refreshes only the level
+that moved. Consumers never probe the instance to validate the cache — that
+would put an MCP call in front of every analysis to re-check what one command
+already owns.
+
+`instance.json` has no TTL by design: `retention_days` drives HA-A6
+history-vs-statistics routing, so a stale value silently changes analysis
+windows. Re-probe with `/hass:init` after a recorder config change.
+
 ## Dataset layout
 
 ```
