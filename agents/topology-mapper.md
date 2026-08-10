@@ -24,6 +24,10 @@ merged JSON from end-of-run memory; the main session merges with
 
 - **Never hold more than ONE unwritten page in memory.** Fetch → Write →
   next fetch. No accumulation, no "I'll write it all at the end".
+- **Work mechanically.** After each response: write the file, append the
+  progress line, issue the next call. No analysis, no commentary, no
+  re-planning between calls — reasoning happens only when a call errors.
+  (Wall-clock is dominated by deliberation between calls, not by HA.)
 - **Sequential MCP calls only** — you are the ONLY agent talking to ha-mcp
   right now; keep it that way inside yourself too.
 - Work your checklist IN ORDER and write a `_progress.txt` line
@@ -52,40 +56,52 @@ merged JSON from end-of-run memory; the main session merges with
 `ha_get_overview` (minimal) + `ha_call_read_tool(name="ha_list_floors_areas")`
 → write raw to `<registry>/floors.json`. One fetch, one write.
 
-### search-dump (registry membership, includes disabled entities)
-Per area in the checklist: `ha_search` with `area_filter`, `include_hidden:
-true`, paginating `offset = next_offset`. **Each page → append its records as
-JSON-lines to `<registry>/entities/<area>.part<offset>.jsonl` immediately.**
-A `partial: true` response = that page failed — retry ONCE, else note it in
-`_progress.txt` (`partial: <area>`).
-
 ### attrs-dump (authoritative active membership + metadata)
-Per area: ONE template render via
-`ha_call_read_tool(name="ha_eval_template", arguments={"template": ..., "timeout": 10})`:
+Render BATCHES of areas — one `ha_eval_template` call covers several small
+areas (the call count, not HA, is the time cost). The orchestrator provides
+the batches (≤5 areas or ≲300 expected entities per render — the render
+engine spends ~3s per 100 entities; big areas solo):
 
 ```jinja2
-{% for eid in area_entities('<AREA_ID>') -%}
-{{ eid }}|{{ state_attr(eid,'device_class') or '' }}|{{ state_attr(eid,'unit_of_measurement') or '' }}|{{ state_attr(eid,'state_class') or '' }}
-{% endfor %}
+{% for a in ['<AREA_1>', '<AREA_2>', '<AREA_3>'] %}{% for eid in area_entities(a) -%}
+{{ a }}|{{ eid }}|{{ state_attr(eid,'device_class') or '' }}|{{ state_attr(eid,'unit_of_measurement') or '' }}|{{ state_attr(eid,'state_class') or '' }}
+{% endfor %}{% endfor %}
 ```
 
-Write the raw pipe-lines verbatim to `<registry>/attrs/<area>.txt`. Never
-reformat, never dedup, never summarize.
+via `ha_call_read_tool(name="ha_eval_template", arguments={"template": ...,
+"timeout": 20})`. Write the raw pipe-lines verbatim to
+`<registry>/attrs/batch<N>.txt` (the area column carries the assignment —
+never reformat, never split by area yourself, never summarize). Solo-area
+renders may use the 4-field form (no area column) written to
+`<registry>/attrs/<area>.txt`.
 
-### no-area-dump (per-domain — whole-instance renders truncate)
-Per domain in the checklist (sensor, binary_sensor, switch, light, climate,
-cover, lock, person, device_tracker, media_player, ...):
+**Batch render fails or truncates → bisect**: split that batch in two and
+render each half; a single failing area falls back to its solo render. Area
+ids come verbatim from floors.json — never guess or translate them.
+
+### search-dump (OPTIONAL — disabled-entity inventory only)
+Only when the orchestrator asks for the disabled inventory. Per area:
+`ha_search` with `area_filter`, `include_hidden: true`, `limit: 500` (fall
+back to 100 if rejected), paginating `offset = next_offset`. **Each page →
+append as JSON-lines to `<registry>/entities/<area>.part<offset>.jsonl`
+immediately.** A `partial: true` response = that page failed — retry ONCE,
+else note it in `_progress.txt` (`partial: <area>`).
+
+### no-area-dump (per-domain batches — whole-instance renders truncate)
+Domains are batched too (orchestrator groups small domains together; big
+ones — typically sensor, device_tracker — solo):
 
 ```jinja2
-{% for s in states.<domain> if area_id(s.entity_id) is none -%}
+{% for d in [states.switch, states.light, states.lock] %}{% for s in d if area_id(s.entity_id) is none -%}
 {{ s.entity_id }}|{{ state_attr(s.entity_id,'device_class') or '' }}|{{ state_attr(s.entity_id,'unit_of_measurement') or '' }}|{{ state_attr(s.entity_id,'state_class') or '' }}
-{% endfor %}
+{% endfor %}{% endfor %}
 ```
 
-→ `<registry>/attrs/_no_area.<domain>.txt` (the `_` prefix is load-bearing —
-the merge script skips `_`-files when globbing areas). If a domain render
-times out, split alphabetically (`and s.entity_id < 'sensor.m'` /
-`>= 'sensor.m'`) into `.part1`/`.part2` renders appended to the same file.
+→ `<registry>/attrs/_no_area.<label>.txt` (the `_` prefix is load-bearing —
+these lines are no-area entities for the merge). A render that times out →
+bisect the domain batch; a big domain alone → split alphabetically
+(`and s.entity_id < 'sensor.m'` / `>= 'sensor.m'`), appending both halves to
+the same file.
 
 ## Final message (facts from DISK, not memory)
 

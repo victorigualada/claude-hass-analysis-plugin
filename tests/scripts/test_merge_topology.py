@@ -105,6 +105,38 @@ def test_dupes_detected_across_buckets(tmp_path):
     assert res["reconciliation"]["dupes"], "cross-bucket dupe must be reported"
 
 
+def test_batched_multi_area_render(tmp_path):
+    reg = tmp_path / "registry"
+    (reg / "attrs").mkdir(parents=True)
+    (reg / "attrs" / "batch1.txt").write_text(
+        "salon|sensor.salon_temp|temperature|°C|measurement\n"
+        "salon|light.salon_main|||\n"
+        "cocina|sensor.cocina_humidity|humidity|%|measurement\n"
+        "|sensor.orphan_power|power|W|measurement\n"   # empty area → no_area
+    )
+    out = tmp_path / "t.json"
+    rc, res = run_script("merge_topology", "--registry", str(reg), "--out", str(out))
+    assert rc == 0, res
+    topo = json.loads(out.read_text())
+    assert set(topo["areas"]) == {"salon", "cocina"}   # batch1 is not an area
+    assert len(topo["areas"]["salon"]["entities"]) == 2
+    assert [e["entity_id"] for e in topo["no_area"]] == ["sensor.orphan_power"]
+    assert res["reconciliation"]["exact"] is True
+
+
+def test_batched_and_single_area_files_mix(tmp_path):
+    reg = build_registry(tmp_path)
+    (reg / "attrs" / "batch1.txt").write_text(
+        "garage|cover.garage_door|garage||\n"
+    )
+    rc, res = run_script("merge_topology", "--registry", str(reg),
+                         "--out", str(tmp_path / "t.json"))
+    assert rc == 0, res
+    topo = json.loads((tmp_path / "t.json").read_text())
+    assert "garage" in topo["areas"]
+    assert topo["counts"]["entities"] == 10
+
+
 def test_entities_without_attrs_area_reported(tmp_path):
     reg = build_registry(tmp_path)
     (reg / "entities" / "garage.part0.jsonl").write_text(

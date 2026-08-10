@@ -12,14 +12,16 @@ and reconciliation.
 
 Expected registry layout (written by topology workers):
 
-  <registry>/entities/<area>.part<offset>.jsonl   # ha_search page dumps, one
-                                                  # JSON record per line
-                                                  # (registry membership,
-                                                  # includes DISABLED entities)
-  <registry>/attrs/<area>.txt                     # template-render dumps:
+  <registry>/attrs/<area>.txt                     # single-area render:
                                                   # eid|device_class|unit|state_class
                                                   # (LIVE state machine = active)
+  <registry>/attrs/batch<N>.txt                   # multi-area render:
+                                                  # area|eid|device_class|unit|state_class
+                                                  # (empty area field = no-area)
   <registry>/attrs/_no_area.<domain>.txt          # per-domain no-area renders
+  <registry>/entities/<area>.part<offset>.jsonl   # OPTIONAL ha_search page dumps
+                                                  # (registry membership incl.
+                                                  # DISABLED entities)
   <registry>/floors.json                          # optional ha_list_floors_areas dump
 
 Rules:
@@ -60,17 +62,34 @@ def infer_kind(domain: str, device_class: str, unit: str, state_class: str) -> s
     return "categorical"
 
 
-def parse_attr_line(line: str) -> dict | None:
+def parse_attr_line(line: str) -> tuple[str | None, dict] | None:
+    """Parse one render line. Two formats:
+
+    4 fields — ``eid|device_class|unit|state_class`` → area comes from the
+    filename (single-area render).
+    5 fields — ``area|eid|device_class|unit|state_class`` → area is inline
+    (batched multi-area render; empty area field = no-area entity).
+
+    Returns (area_or_None, record); None for non-data lines.
+    """
     line = line.strip()
     if not line or line in ("TRUNCATED",) or "|" not in line:
         return None
-    parts = (line.split("|") + ["", "", ""])[:4]
-    eid = parts[0].strip()
-    if "." not in eid:
-        return None
+    raw = line.split("|")
+    if len(raw) >= 5 and "." in raw[1]:
+        area = raw[0].strip() or None
+        eid = raw[1].strip()
+        rest = raw[2:5]
+    else:
+        area = None
+        parts = (raw + ["", "", ""])[:4]
+        eid = parts[0].strip()
+        rest = parts[1:4]
+        if "." not in eid:
+            return None
     domain = eid.split(".", 1)[0]
-    device_class, unit, state_class = (p.strip() for p in parts[1:4])
-    return {
+    device_class, unit, state_class = ((p.strip() for p in (rest + ["", "", ""])[:3]))
+    rec = {
         "entity_id": eid,
         "domain": domain,
         "device_class": device_class or None,
@@ -79,6 +98,7 @@ def parse_attr_line(line: str) -> dict | None:
         "kind": infer_kind(domain, device_class, unit, state_class),
         "has_statistics": bool(state_class),
     }
+    return (area, rec)
 
 
 def main() -> int:
@@ -107,30 +127,40 @@ def main() -> int:
 
     for f in sorted(attrs_dir.glob("*.txt")):
         stem = f.stem
-        is_no_area = stem.startswith("_")  # _no_area.<domain> — never an area
-        bucket_name = "no_area" if is_no_area else stem
-        if not is_no_area:
+        # `_`-prefixed files (no-area renders) and `batch*` files (multi-area
+        # renders with an inline area column) are never area names themselves.
+        is_no_area_file = stem.startswith("_")
+        is_batch_file = stem.startswith("batch")
+        if not is_no_area_file and not is_batch_file:
             areas.setdefault(stem, {"entities": [], "inactive_entities": []})
         truncated = False
         for line in f.read_text().splitlines():
             if line.strip() == "TRUNCATED":
                 truncated = True
                 continue
-            rec = parse_attr_line(line)
-            if rec is None:
+            parsed = parse_attr_line(line)
+            if parsed is None:
                 continue
+            inline_area, rec = parsed
+            if inline_area is not None:
+                bucket_name = inline_area
+            elif is_no_area_file or is_batch_file:
+                bucket_name = "no_area"
+            else:
+                bucket_name = stem
             eid = rec["entity_id"]
             if eid in seen:
                 if seen[eid] != bucket_name:
                     dupes.append(f"{eid} ({seen[eid]} + {bucket_name})")
                 continue
             seen[eid] = bucket_name
-            if is_no_area:
+            if bucket_name == "no_area":
                 no_area[eid] = rec
             else:
-                areas[stem]["entities"].append(rec)
+                areas.setdefault(bucket_name, {"entities": [], "inactive_entities": []})
+                areas[bucket_name]["entities"].append(rec)
         if truncated:
-            problems.append(f"attrs/{f.name} contains TRUNCATED — re-render chunked (per domain / alphabetical split)")
+            problems.append(f"attrs/{f.name} contains TRUNCATED — re-render in smaller batches (fewer areas/domains per render, alphabetical split)")
 
     # --- registry membership from search dumps (inactive detection) ----------
     inactive_total = 0
