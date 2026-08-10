@@ -16,7 +16,14 @@ DIR="/tmp/.claude-hass-failures/${SESSION}"
 mkdir -p "$DIR" 2>/dev/null || exit 0
 
 if [[ "$TOOL" == mcp__home-assistant__* ]]; then
-  KEY="mcp"
+  # Tool-INPUT errors (template syntax, bad arguments) are NOT connectivity
+  # failures — three of them must not produce an "instance offline" diagnosis.
+  ERRTEXT=$(echo "$INPUT" | jq -r '(.error // .tool_response // {}) | tostring' 2>/dev/null | head -c 500)
+  if echo "$ERRTEXT" | grep -qiE 'SERVICE_CALL_FAILED|template|jinja|invalid.*(argument|param)|VALIDATION_FAILED|schema'; then
+    KEY="mcp-input"
+  else
+    KEY="mcp"
+  fi
 else
   CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
   KEY=$(echo "$CMD" | grep -oE '(pytest|uv|correlate\.py|event_window\.py|data_quality\.py|render_charts\.py|fixture_export\.py)' | head -1)
@@ -39,8 +46,11 @@ fi
 
 if [[ "$COUNT" -ge 3 ]]; then
   case "$KEY" in
+    mcp-input)
+      emit "Third consecutive HA MCP failure with an INPUT-shaped error (template syntax / bad arguments) — this is NOT the instance being offline. Recovery: (1) if a template is involved, replace attribute-style access (s.attributes.x — raises on missing attrs) with state_attr(eid,'x') or ''; (2) bisect: test connectivity+functions with a trivial render ({{ states.light | list | count }}), then your loop with a plain body, then with the attr body; (3) whole-instance loops truncate — chunk per domain. Do not conclude the instance is down without ha_get_overview(fields=[\"system_info\"]) saying so."
+      ;;
     mcp)
-      emit "Third consecutive Home Assistant MCP failure — the instance is likely OFFLINE. STOP retrying. Recovery: (1) tell the user the instance seems unreachable; (2) fall back to existing datasets under .claude/hass-analysis/data/ or a fixture export (scripts/fixture_export.py works on any recorder SQLite DB); (3) analysis of already-fetched data is fully available offline. Do not loop on MCP calls."
+      emit "Third consecutive Home Assistant MCP failure. Before concluding anything: verify with ONE ha_get_overview(detail_level=\"minimal\", fields=[\"system_info\"]) call — state RUNNING means the instance is UP and the failures are your inputs or concurrent-call bursts (only ONE agent may talk to ha-mcp at a time). If it truly does not respond: (1) tell the user the instance seems unreachable; (2) fall back to existing datasets under .claude/hass-analysis/data/ or a fixture export; (3) analysis of already-fetched data works offline. Do not loop on MCP calls."
       ;;
     uv|pytest)
       emit "Third consecutive '$KEY' failure. Recovery checklist: (1) is uv installed? (uv --version; install: curl -LsSf https://astral.sh/uv/install.sh | sh); (2) run from the plugin/project root so pyproject or PEP 723 headers resolve; (3) read the FIRST error line, not the last; (4) if a dependency download failed, the network may be the problem — say so instead of retrying."

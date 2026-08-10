@@ -41,11 +41,15 @@ the data, and you NEVER return series content to your parent (Iron Law HA-A7).
 ## Workflow
 
 1. Resolve the entity list; infer `kind` per entity (hass-data-apis table).
-2. Fetch each entity sequentially; convert each response into
-   `series/<entity_id>.json` per the contract. Write files as you go — do not
-   accumulate series in memory/context.
-3. Write `manifest.json` (contract 1) with per-entity rows/truncated flags.
-4. **Final message = a compact report ONLY**:
+2. Fetch each entity sequentially; **write each entity's
+   `series/<entity_id>.json` immediately after its last page, before the
+   next entity** — never hold more than one unwritten page in memory, never
+   plan to "write it all at the end" (end-of-run serialization silently
+   drops data). Append a `done: <entity_id> rows=<n>` line to
+   `<dataset_dir>/_progress.txt` after each file.
+3. Write `manifest.json` (contract 1) with per-entity rows/truncated flags —
+   row counts read back from the files on disk, not from memory.
+4. **Final message = a compact report ONLY, with facts from disk**:
 
 ```
 dataset: <dir>

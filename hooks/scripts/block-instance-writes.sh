@@ -8,7 +8,7 @@
 # - Bash: denies write-verb HTTP calls aimed at the HA instance, and any
 #   command containing the MCP secret path (Iron Law HA-A10 backstop).
 #
-# FAIL-OPEN CONTRACT (inherited from block-dangerous-ops.sh): every intentional
+# FAIL-OPEN CONTRACT: every intentional
 # deny goes through emit_block (JSON permissionDecision + exit 0). A non-zero
 # exit is always an error, so hooks.json appends `|| exit 0`. Never add a deny
 # path that relies on a non-zero exit code.

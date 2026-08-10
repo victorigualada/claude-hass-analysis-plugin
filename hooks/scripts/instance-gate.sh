@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared Home Assistant *analysis* project gate.
 #
-# Two roles (detect-target.sh pattern from the home-assistant dev plugin):
+# Two roles:
 #   1. Sourced by every other hook script as the cross-project bleed guard:
 #        . "$(dirname "${BASH_SOURCE[0]}")/instance-gate.sh"
 #        hass_gate || exit 0

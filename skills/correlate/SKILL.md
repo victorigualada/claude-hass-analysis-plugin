@@ -26,7 +26,11 @@ wasted fetch).
 Spawn **`data-fetcher`**: window from `--days` (default 7), source auto
 (≤ retention → history 5-min grid; longer → statistics hourly for numerics,
 binaries clamped to retention — tell the user about the clamp). Dataset lands
-in `data/<dataset_id>/`; you receive counts only.
+in `data/<dataset_id>/`; you receive counts only. **Verify on disk before
+proceeding** — never trust agent prose: `manifest.json` exists, series file
+count matches the entity list, `_progress.txt` covers every entity; resume
+the same agent with the explicit missing list if not. Only ONE MCP-touching
+agent runs at a time (spurious failures otherwise).
 
 ## Step 3 — Quality gate (HA-A3)
 

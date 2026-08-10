@@ -41,8 +41,45 @@ about them are scoped honestly to the retention window.
 
 Read tools are called via `ha_call_read_tool(name=..., arguments=...)` (two
 top-level params, never nested). **Proxy calls must be SEQUENTIAL — never
-parallel.** Direct tools (`ha_search`, `ha_get_overview`) may be called
-directly when exposed.
+parallel — and only ONE agent may talk to ha-mcp at any time.** Concurrent
+bursts from sibling agents produce spurious failures that look exactly like
+an offline instance. Orchestrators: parallelism goes INSIDE one worker's
+checklist, never across MCP-touching workers.
+
+## False "offline" diagnoses
+
+Tool-INPUT errors (bad template syntax → `SERVICE_CALL_FAILED: Command
+failed: {}`) are indistinguishable from connectivity failures at the error
+level, and three in a row trip the offline critic. Before concluding the
+instance is down, verify with ONE cheap call:
+`ha_get_overview(detail_level="minimal", fields=["system_info"])` →
+`state: RUNNING` means the instance is fine and YOUR INPUT is the problem.
+
+## ha_search metadata gap + the template recipe
+
+`ha_search` entity results carry **no device_class/unit/state_class** —
+kind classification and statistics availability are NOT derivable from
+search output. Search = registry membership (with `include_hidden: true` it
+also returns DISABLED entities — the live state machine is a subset; model
+registry-minus-live as `inactive_entities`, not data loss). Metadata comes
+from the template engine, one render per area:
+
+```jinja2
+{% for eid in area_entities('AREA_ID') -%}
+{{ eid }}|{{ state_attr(eid,'device_class') or '' }}|{{ state_attr(eid,'unit_of_measurement') or '' }}|{{ state_attr(eid,'state_class') or '' }}
+{% endfor %}
+```
+
+Template rules:
+- **`state_attr(eid,'x') or ''` ALWAYS** — attribute-style access
+  (`s.attributes.x`) raises on missing attributes and the render dies with
+  an opaque SERVICE_CALL_FAILED.
+- **Whole-instance loops truncate** — chunk per domain
+  (`{% for s in states.sensor if ... %}`), alphabetical split for big
+  domains; `timeout: 10-20`.
+- Statistics availability = `state_class` set (there is no
+  list_statistic_ids tool in ha-mcp) — never probe with per-entity
+  statistics fetches.
 
 ## The fetch recipe (dataset contract)
 
