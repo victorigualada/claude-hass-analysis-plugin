@@ -46,6 +46,14 @@ bursts from sibling agents produce spurious failures that look exactly like
 an offline instance. Orchestrators: parallelism goes INSIDE one worker's
 checklist, never across MCP-touching workers.
 
+Concurrency belongs SERVER-SIDE: the ha-mcp server parallelizes internally
+within a single call, so the way to go faster is more work per call — batched
+template renders, multi-entity `ha_get_history`, bulk state tools — never
+more simultaneous calls. Registering the MCP server twice does NOT help:
+every bridge lands on the same server process, whose Home Assistant
+WebSocket is a per-credential singleton with a global failure domain (one
+hiccup fails every in-flight call at once).
+
 ## False "offline" diagnoses
 
 Tool-INPUT errors (bad template syntax → `SERVICE_CALL_FAILED: Command
