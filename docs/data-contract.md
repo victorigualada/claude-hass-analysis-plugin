@@ -110,6 +110,13 @@ Field rules:
     `cover.*` (open/closed), `person.*`/`device_tracker.*` (home/not_home)
   - numeric: states parse as floats
   - categorical: everything else
+- `rows_available` — optional; `total_count` from the `ha_get_history`
+  response: how many rows exist in the window regardless of the fetch `limit`.
+  Recording it makes truncation exact (`rows < rows_available`) and gives
+  `data_quality.py` a true churn rate for series too truncated to measure one
+  from — the number behind recorder growth and short retention. Absent for
+  producers that cannot know it (e.g. `fixture_export.py` reads the DB
+  directly and its counts are already complete).
 - `truncated` — `true` when the 1000-row-per-call cap was hit and pagination
   was not exhausted. Scripts surface this in summaries.
 

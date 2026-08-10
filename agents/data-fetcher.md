@@ -38,26 +38,83 @@ the data, and you NEVER return series content to your parent (Iron Law HA-A7).
   projection `fields=["system_info"]` or the prompt), always tz-aware.
 - Never write the MCP URL, tokens, or location coordinates anywhere (HA-A10).
 
+## The on-disk shape is not negotiable
+
+You write contract v1 **directly** — never your own convenient shape. The
+consumers (`data_quality.py`, `correlate.py`, `event_window.py`) load it with
+`hass_analysis_lib.load_dataset`, and a shape they cannot read destroys the
+entire downstream agent run. Full spec: `docs/data-contract.md`.
+
+`series/<entity_id>.json`, `source: history` — a `points` array of
+`[iso_timestamp, state_string]` pairs. NOT `states`, NOT objects with
+`last_changed`, NOT numbers you parsed. States stay verbatim strings
+(`"unavailable"` included); timestamps carry an offset:
+
+```json
+{"entity_id": "sensor.x", "kind": "numeric", "unit": "°C",
+ "points": [["2026-08-03T00:03:11+02:00", "21.4"],
+            ["2026-08-03T00:41:02+02:00", "unavailable"]]}
+```
+
+`source: statistics` — a `stats` array of
+`{start, mean, min, max, sum, state}` objects instead.
+
+`manifest.json` — `contract: 1`, `dataset_id`, `created`, `source`, `period`,
+`start_time`, `end_time`, `timezone`, and `entities[]` with
+`{entity_id, domain, device_class, unit, kind, area, rows, rows_available,
+truncated, file}`.
+
+`rows_available` is the response's `total_count` — how many rows exist in the
+window regardless of your `limit`. Record it: it is the only honest churn
+number for a series you could not fetch completely, and it defines truncation
+exactly (`rows < rows_available` ⇒ `truncated: true`; the validator rejects a
+manifest that holds fewer rows without saying so).
+
 ## Workflow
 
 1. Resolve the entity list; infer `kind` per entity (hass-data-apis table).
+   Keep the requested list — you need it for step 4.
 2. Fetch each entity sequentially; **write each entity's
    `series/<entity_id>.json` immediately after its last page, before the
    next entity** — never hold more than one unwritten page in memory, never
    plan to "write it all at the end" (end-of-run serialization silently
    drops data). Append a `done: <entity_id> rows=<n>` line to
    `<dataset_dir>/_progress.txt` after each file.
-3. Write `manifest.json` (contract 1) with per-entity rows/truncated flags —
-   row counts read back from the files on disk, not from memory.
-4. **Final message = a compact report ONLY, with facts from disk**:
+3. Write `manifest.json` (contract 1) with per-entity rows/truncated flags.
+   **Every `rows` value is counted by re-reading the file you just wrote** —
+   never copied from the API response envelope, never from memory. A count
+   derived from the response cannot detect data you failed to write, which is
+   the exact failure mode that makes a lossy fetch look complete.
+4. **Validate before claiming done** — this is a gate, not a formality:
+
+   ```bash
+   uv run ${CLAUDE_PLUGIN_ROOT}/scripts/validate_dataset.py \
+     --dataset <dataset_dir> --expect <comma-separated requested entity_ids>
+   ```
+
+   Exit 0 is the only outcome that lets you report success. Exit 1 names every
+   problem: `row_count_mismatch` and `zero_rows` (you lost data — refetch those
+   entities), `off_contract_payload` / `unparsable_series` (you wrote the wrong
+   shape — rewrite the files), `missing_entities` (you stopped early — fetch
+   the rest). Fix and re-run until it exits 0. `--fix-counts` repairs count
+   drift only; it never invents rows.
+5. **Final message = a compact report ONLY, built from the validator's
+   `measured` block** (not from your own tally):
 
 ```
-dataset: <dir>
+dataset: <dir>            validated: ok (exit 0)
 source: history|statistics  window: <start>..<end>  tz: <zone>
 entities: N (numeric X, binary Y, categorical Z)
-rows: total R; truncated: [list or none]; empty/failed: [list or none]
+rows: total R (measured); zero-row: [list or none]
+truncated: [list or none]; not fetched: [list or none]
 ```
 
 If MCP calls fail repeatedly (instance offline), stop after 3 consecutive
 failures and report which entities were fetched and which failed — partial
-datasets are valid if the manifest reflects reality.
+datasets are valid if the manifest reflects reality. Run the validator on the
+partial dataset too, with `--expect` listing only what you actually attempted,
+so the report distinguishes "never fetched" from "fetched and lost".
+
+Never end a turn mid-thought. Your last message is a status report read by an
+orchestrator that will diff it against the disk — a cheerful sentence that
+isn't a structured count reads as a stop, not a success.
