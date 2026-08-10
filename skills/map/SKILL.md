@@ -23,6 +23,11 @@ deterministically. Read-only.
   and read `_progress.txt`. Workers can stop mid-checklist without saying so:
   resume the SAME agent (SendMessage) with the explicit remaining list
   ("Still missing: entrada, jardin, paellero").
+- **A completion claim that is not a structured count is a STOP, not a
+  success** (HA-A16). "All 10 calls succeeded, let me process them" is a
+  sentence an agent stopped in the middle of; only the on-disk diff decides.
+  Wait for each worker inside the turn and act on the result — never end a
+  turn on work that "will run next".
 - **Bounded checklists**: ≤10 areas per worker run.
 - If a worker reports "instance offline", verify independently with ONE
   `ha_get_overview(detail_level="minimal", fields=["system_info"])` before
@@ -87,8 +92,9 @@ domains) into one call. Target for a ~2,700-entity / ~20-area instance:
    | Floor | Area | Active | numeric | binary | with statistics | inactive |
    |---|---|---|---|---|---|---|
 
-   Plus: no-area actives (invisible to area-scoped analysis — suggest
-   assigning areas in HA), inactive (disabled) totals when Phase D ran —
+   Plus: no-area actives (invisible to area-scoped analysis — offer
+   `/hass:fix` to assign areas via `ha_set_entity(area_id)`, which the agent
+   does directly), inactive (disabled) totals when Phase D ran —
    registry entries the state machine doesn't run, excluded from analysis —
    and any `problems` list from the merge.
 10. **Analysis-readiness notes** (from topology.json): areas with <2
@@ -98,5 +104,6 @@ domains) into one call. Target for a ~2,700-entity / ~20-area instance:
 
 ## Follow-ups to offer
 
-`/hass:health` on a suspicious area · `/hass:correlate` on the
+`/hass:health` on a suspicious area · `/hass:fix` for the gaps this map
+exposed (unassigned areas, dead devices) · `/hass:correlate` on the
 best-instrumented area · `/hass:init` if `instance.json` is missing.

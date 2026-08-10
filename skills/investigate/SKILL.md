@@ -61,8 +61,11 @@ or an external event.
 ## Step 4 — Environmental window
 
 Spawn **`data-fetcher`** for a tight window (anchor ±30–60 min) over the
-entity's area + related domains. Read the states directly from the timeline
-(no statistics needed for one occurrence). When the occurrence repeats,
+entity's area + related domains, then validate on disk before reading
+anything into the chain (`validate_dataset.py --dataset <dir> --expect <ids>`,
+HA-A16) — on a tight window an entity with zero rows and a "fetched" claim is
+easy to mistake for "nothing happened". Read the states directly from the
+timeline (no statistics needed for one occurrence). When the occurrence repeats,
 optionally run `event_window.py` anchored on it — repeated occurrences
 upgrade the investigation to `/hass:when` territory; say so.
 
@@ -80,6 +83,10 @@ Every link cites its evidence (logbook line, trace, series point). Unknowns
 stay unknowns — "no recorded cause" is a valid, honest terminus (and often
 means a device-local action the recorder cannot see).
 
-Close by offering: `/hass:health` (if a sensor looks faulty),
-`/hass:when` (if the occurrence repeats), `/hass:compound` (quirk worth
-remembering), `/hass:automate --type alert` (guardian for recurrences).
+Close by offering, in this order: **`/hass:fix`** when the root cause is
+repairable now — a faulty or flapping sensor, a dead automation, a
+misconfigured trigger, an integration replaying retained state, a stale
+config entry — the agent performs it under a per-action approval rather than
+handing back a click-path; `/hass:health` for a wider sweep if the fault
+looks systemic; `/hass:when` if the occurrence repeats; `/hass:compound` for
+the quirk; `/hass:automate --type alert` as a guardian for recurrences.

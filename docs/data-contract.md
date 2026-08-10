@@ -9,7 +9,29 @@ Design thesis: **Claude fetches (MCP) → JSON files → scripts compute → com
 summary → Claude interprets.** Scripts never call MCP (no token on disk); the
 main context never reads raw series (Iron Law HA-A7).
 
-## Layout
+## Runtime state layout
+
+```
+.claude/hass-analysis/
+├── cache/          # instance.json, topology.json, semantics.json, sources.json
+├── data/<dataset_id>/     # fetched series (below)
+├── reports/<dataset_id>/  # script outputs + charts
+├── insights/       # compound docs
+├── proposals/      # generated YAML awaiting approval
+├── backups/        # pre-patch config blobs
+├── scratchpad.md
+└── .apply          # single-shot approval sentinel (HA-A1), never committed
+```
+
+`backups/` holds the untouched blob of every surgically patched config
+(`<kind>-<id>-<YYYYMMDD-HHMMSS>.json`, kind = dashboard | automation | helper
+| scene | script). Written *before* the sentinel is issued — no backup on
+disk, no patch — verbatim as read back, since the post-write comparison is
+byte-level. HA-A10 applies: dashboard blobs routinely carry coordinates,
+webhook URLs and tokens, so backups stay local, are gitignored, and are never
+quoted into reports or insights (the user sees the diff, not the blob).
+
+## Dataset layout
 
 ```
 .claude/hass-analysis/data/<dataset_id>/
@@ -109,6 +131,35 @@ HA states are **strings**; history files keep them verbatim and scripts parse
   (offset > 0 requires a single entity_id). Proxy calls are sequential.
 - The fetcher returns to its parent ONLY: manifest path, entity count, and
   per-entity row counts. Never series content (HA-A7).
+- Every `rows` value is **counted by re-reading the written file**. A count
+  taken from the API response envelope cannot detect rows the producer failed
+  to write, which makes silent data loss look like a complete fetch.
+
+## Validation — the contract is checked, not assumed (HA-A16)
+
+A producer that has not validated its output has not finished:
+
+```bash
+uv run scripts/validate_dataset.py --dataset <dataset_dir> \
+  --expect <comma-separated entity_ids that were requested>
+```
+
+Exit 0 means every consumer can load this dataset. Exit 1 names each problem:
+
+| Error | Meaning |
+|---|---|
+| `contract` | manifest version/timezone/source/window is wrong — the dataset is unreadable |
+| `off_contract_payload` | series file has no `points`/`stats` (a producer invented a schema) |
+| `unparsable_series` / `malformed_rows` | naive timestamps (HA-A8), bad point shapes |
+| `row_count_mismatch` | the manifest asserts a count the file does not have |
+| `zero_rows` | measured, never asserted: the file is empty |
+| `missing_file` | manifest references a file that was never written |
+| `missing_entities` | requested entities absent — the producer stopped early |
+
+Warnings (non-blocking): `duplicate_timestamps`, `out_of_window`,
+`orphan_series_files`, `unexpected_entities`. `--fix-counts` repairs count
+drift by rewriting `rows` from the measured values; it never invents rows, and
+everything else still has to be fixed at the source.
 
 ## Results layout
 

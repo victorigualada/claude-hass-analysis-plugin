@@ -1,15 +1,16 @@
 ---
 name: hass:audit-automations
-description: Audit existing automations — never-triggered, impossible conditions, redundant, conflicting, device_id usage, wrong mode. Read-only; fixes route through /hass:automate. Use for "why doesn't this automation work" or periodic cleanups.
+description: Audit existing automations — never-triggered, impossible conditions, redundant, conflicting, device_id usage, wrong mode. Findings are actionable: patches, disables and removals run through /hass:fix. Use for "why doesn't this automation work" or periodic cleanups.
 effort: high
 argument-hint: "[automation id | all]"
 ---
 
 # Automation Audit
 
-Read-only sweep of the instance's existing automations against the AUT law
-body. Findings, not fixes — every fix is a proposal for `/hass:automate`
-(HA-A14: modifications need a shown diff and approval).
+Sweep of the instance's existing automations against the AUT law body. The
+sweep reads; the findings are actionable — `/hass:fix` patches, disables or
+removes them (HA-A14: a modification shows a full diff first, a removal takes
+its own per-target approval).
 
 ## Workflow
 
@@ -33,6 +34,10 @@ body. Findings, not fixes — every fix is a proposal for `/hass:automate`
 3. For never-triggered rules, distinguish honestly: "condition impossible"
    (provable) vs "situation never occurred" (absence of evidence) — check
    trace retention before claiming death.
-4. Offer per finding: hand off to `/hass:automate` (drafts the corrected
-   YAML, shows the diff, approval flow), or `/hass:compound` for quirks worth
-   remembering. Deletions are always the user's, in the HA UI (HA-A1).
+4. Offer per finding (AskUserQuestion, multiSelect): **fix now** →
+   `/hass:fix` — a surgical patch of the offending key with a diff
+   (`device_id` → `entity_id`, missing unavailable-guard, wrong `mode`, dead
+   entity reference are all API-patchable), a disable, or a removal for a
+   rule proven impossible; **redesign** → `/hass:automate` when the rule
+   needs rewriting from an insight; **remember** → `/hass:compound`. Never
+   answer a fixable finding with a click-path.

@@ -8,15 +8,25 @@ hass_gate "$proj" || exit 0
 
 root="$proj/.claude/hass-analysis"
 latest_ds=$(ls -1t "$root/data" 2>/dev/null | head -1)
-pending=""
-[[ -f "$root/.apply" ]] && pending="A WRITE APPROVAL SENTINEL IS PENDING (proposal: $(head -c 100 "$root/.apply" | tr -d '[:space:]')) — complete or discard the /hass:automate flow before anything else."
+pending="No approval pending."
+if [[ -f "$root/.apply" ]]; then
+  token=$(head -1 "$root/.apply" 2>/dev/null | cut -c1-80)
+  case "$token" in
+    delete:*)       tier="REMOVAL" ;;
+    irreversible:*) tier="IRREVERSIBLE" ;;
+    *)              tier="write" ;;
+  esac
+  pending="A $tier APPROVAL IS PENDING ($token). An approval that outlives the conversation it was given in is not an approval: discard it and ask again rather than executing it from compacted memory."
+fi
 proposals=$(ls -1t "$root/proposals" 2>/dev/null | head -3 | tr '\n' ' ')
+backups=$(ls -1t "$root/backups" 2>/dev/null | head -3 | tr '\n' ' ')
 
 msg="hass-analysis state to preserve across compaction:
 - Active dataset: ${latest_ds:-none} (re-read its manifest.json before further analysis — do not trust compacted memory of its contents)
 - Recent proposals: ${proposals:-none}
-- ${pending:-No write approval pending.}
-- Iron Laws remain in force: read-only default (HA-A1), compute-never-eyeball (HA-A2), quality gate first (HA-A3), correlation ≠ causation (HA-A4), never leak the MCP secret (HA-A10).
+- Recent config backups (undo path for surgical fixes): ${backups:-none}
+- $pending
+- Iron Laws remain in force: no unapproved mutation, per-action and per-tier (HA-A1), compute-never-eyeball (HA-A2), quality gate first (HA-A3), correlation ≠ causation (HA-A4), never leak the MCP secret (HA-A10), provenance before verdict (HA-A15).
 - Dead ends live in .claude/hass-analysis/scratchpad.md — re-read before re-running analyses."
 
 jq -nc --arg m "$msg" '{systemMessage: $m}'

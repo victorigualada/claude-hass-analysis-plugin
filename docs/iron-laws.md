@@ -1,6 +1,7 @@
 # Iron Laws — hass-analysis
 
-Non-negotiable rules for analyzing a running Home Assistant installation. Each law
+Non-negotiable rules for analyzing and remediating a running Home Assistant
+installation. Each law
 carries a **Mechanical check** line telling hook/script authors what is enforced
 programmatically (`yes`), what is partially enforced (`partial`), and what is pure
 doctrine carried by prompts and skills (`no`).
@@ -19,13 +20,42 @@ and community consensus, with per-law citations.
 
 ## The Laws
 
-### HA-A1 — READ-ONLY BY DEFAULT
-No instance write or delete tool is ever called without the `.apply` approval
-sentinel written by the `/hass:automate` approval flow. Delete tools are never
-called, sentinel or not. Analysis never mutates the installation.
-**Mechanical check**: yes — `hooks/scripts/block-instance-writes.sh` denies
-`ha_call_write_tool`, `ha_config_set_automation`, `ha_config_set_helper` without
-a matching sentinel, and denies `ha_call_delete_tool` unconditionally.
+### HA-A1 — NO UNAPPROVED MUTATION (three tiers)
+The plugin analyzes *and* remediates. Analysis commands (`map`, `health`,
+`correlate`, `when`, `investigate`, `audit-automations`, `report`) never
+change the instance. Mutation happens in `/hass:automate` (new artifacts) and
+`/hass:fix` (remediation), and only after the user approved THAT action in
+THAT tier. The approval is a single-shot `.claude/hass-analysis/.apply`
+sentinel, consumed by the PreToolUse hook on the first matching call.
+
+| Tier | Covers | Sentinel token |
+|---|---|---|
+| **write** (reversible) | config and registry writes, service calls, reloads, restart, surgical patches | `<slug>` |
+| **destructive** (undone by re-adding) | removals: dead devices, orphaned entities, stale config entries, broken automations | `delete:<target-id>` |
+| **irreversible** (nothing recreates it) | recorder purge, backup restore | `irreversible:<scope>` |
+
+Rules across all tiers:
+- **Approvals never escalate.** A write approval cannot authorize a removal,
+  a removal approval cannot authorize a purge, and neither works backwards.
+- **One approval, one action, one target.** A two-call repair (patch, then
+  reload) is one plan and two approvals. N removals are N approvals; `--all`
+  never batches destructive, surgical or irreversible items.
+- **Prefer the reversible cousin.** Disabling a device, entity or config
+  entry beats removing it; propose the removal only when disabling does not
+  solve the finding.
+- **Surgical edits are write-tier** with an extra protocol (backup, patch one
+  field, diff, readback — HA-A14), not a tier of their own.
+- **Irreversible actions are never proposed by the plugin.** They happen only
+  when the user asks for them, after being told exactly what is destroyed and
+  that no undo exists.
+- Reads are free: `ha_get_*`, `ha_config_get_*`, `ha_search`,
+  `ha_eval_template`, `ha_call_read_tool` and friends need no approval.
+**Mechanical check**: yes — `hooks/scripts/block-instance-writes.sh`
+allowlists reads and tiers everything else by its *effective* operation
+(proxy calls are unwrapped, so a write approval cannot smuggle a removal),
+matches the token against identifying arguments only, refuses cross-tier
+reuse, expires stale and malformed sentinels, denies minting a sentinel with
+an editor tool, and denies write-verb HTTP to the instance from Bash.
 
 ### HA-A2 — COMPUTE, NEVER EYEBALL
 Every correlation coefficient, effect size, p/q value, lag, rate, and count in a
@@ -76,12 +106,19 @@ All timestamps are interpreted in the instance timezone recorded in the dataset
 manifest. Every datetime in the scripts is tz-aware; a naive datetime is a bug.
 **Mechanical check**: yes — `hass_analysis_lib.py` rejects naive timestamps.
 
-### HA-A9 — AUTOMATIONS: SHOW, THEN WRITE
-The full YAML of any proposed automation/helper is shown to the user and
-explicitly approved before any write. `ha_get_skill_guide` (the instance's
-vendored best-practices skill) is consumed before drafting.
-**Mechanical check**: partial — the HA-A1 sentinel flow makes an unapproved
-write impossible; showing the YAML is skill doctrine.
+### HA-A9 — SHOW THE EXACT CHANGE, THEN ACT
+Nothing is changed that the user has not seen in its final form:
+- **New artifact** (automation, helper, blueprint): the complete YAML.
+- **Edit of existing config**: a diff of the changed lines — never the whole
+  blob, which hides the change among everything it preserves.
+- **Removal**: the target, its blast radius (entities that vanish, configs
+  referencing it), what survives (orphaned recorder history), and the undo.
+- **Service call, reload, restart**: the exact call and what the user will
+  observe.
+`ha_get_skill_guide` (the instance's vendored best-practices skill) is
+consumed before drafting or patching any YAML.
+**Mechanical check**: partial — HA-A1's sentinel makes an unapproved action
+impossible; showing the change is skill doctrine.
 
 ### HA-A10 — NEVER LEAK THE MCP SECRET
 The ha-mcp server URL contains a bearer-equivalent secret path. It never appears
@@ -103,20 +140,33 @@ capped at `--max-carry` (default 2h) beyond which values become NaN. Binary and
 categorical states are never interpolated.
 **Mechanical check**: yes — `hass_analysis_lib.py` implements exactly this.
 
-### HA-A13 — GENERATED AUTOMATIONS COMPLY WITH THE AUT BODY
-Everything the plugin generates for the instance (automations, helpers, alerts,
-blueprints) complies with the automation law catalogue in
-[automation-laws.md](automation-laws.md).
+### HA-A13 — GENERATED AND PATCHED CONFIG COMPLIES WITH THE AUT BODY
+Everything the plugin generates *or patches* on the instance (automations,
+helpers, alerts, blueprints, dashboard cards) complies with the automation law
+catalogue in [automation-laws.md](automation-laws.md). A patch never
+introduces a new violation; pre-existing violations elsewhere in the blob are
+reported, not silently rewritten.
 **Mechanical check**: partial — the mechanical subset is enforced by
 `hooks/scripts/automation-yaml-verifier.sh`; the rest by the
 `automation-authoring` skill and `/hass:automate`'s validation steps.
 
-### HA-A14 — NEVER MODIFY OR DELETE EXISTING AUTOMATIONS UNSEEN
-Modifying an existing automation requires showing a full diff and getting
-approval (same sentinel flow). The plugin never deletes automations — deletion
-is vetoed by HA-A1 with no override.
-**Mechanical check**: partial — flow + `block-instance-writes.sh` (deletes);
-diff-before-modify is skill doctrine.
+### HA-A14 — NEVER TOUCH EXISTING CONFIG UNSEEN
+User config (automations, scripts, scenes, helpers, dashboards) is never
+modified or removed sight-unseen.
+- **Modify**: read the blob, back it up verbatim to
+  `.claude/hass-analysis/backups/` *before* any write, patch only the target
+  field (everything else stays byte-identical — custom cards and unknown keys
+  are preserved by construction, not by hand-copying), show the diff, get
+  approval, write, then read back and compare the untouched keys against the
+  backup. An unexpected difference is a failed fix: restore and report. The
+  restore is itself a write and takes its own approval — ask immediately,
+  with the backup path in hand.
+- **Remove**: allowed after the blast-radius report and a per-target
+  `delete:<id>` approval. Disabling is offered first whenever it solves the
+  finding. Artifacts the plugin created itself get no shortcut.
+**Mechanical check**: partial — the hook enforces the per-target token and
+refuses cross-tier reuse; backup-first, diff-before-modify and blast-radius
+reporting are skill doctrine.
 
 ### HA-A15 — PROVENANCE BEFORE VERDICT
 No finding reaches the user without the hidden-controller sweep (the
@@ -131,3 +181,35 @@ correlation finding; a pair where one side is computed from the other is
 DERIVED, not a discovery.
 **Mechanical check**: no — flow doctrine (correlate/when step ordering) +
 verifier refusal to issue verdicts without packs.
+
+### HA-A16 — MEASURE THE ARTIFACT, NOT THE INTENT
+A component's report on its own work is not evidence about that work. Counts
+come from re-reading what was written; completion comes from diffing the
+artifact against the checklist; an all-clear comes from a second, differently
+shaped query.
+
+Three specific forms, each of which has shipped a confidently wrong result:
+
+1. **Self-reported reconciliation.** A producer that derives its totals from
+   API responses cannot detect data it failed to write. Manifest counts are
+   recounted from the files; `zero_rows` is measured, never asserted.
+2. **Unstructured completion claims.** An agent can stop between reasoning and
+   acting, leaving a cheerful mid-thought sentence as its final message. A
+   completion claim that is not a structured count is a STOP, not a success —
+   orchestrators diff expected against actual on disk after every worker
+   notification and resume the same agent with the explicit remaining list.
+3. **Empty results and clamped metrics.** Zero matches is the shape a
+   malformed query takes, and a rate divided by a nominal window is the shape
+   a truncated series takes. Confirm negatives with a differently shaped
+   query; treat many entities sharing one identical value as a ceiling, not a
+   measurement. Any statistic derived from possibly-incomplete inputs must
+   know whether its inputs were complete.
+
+Corollary for turn boundaries: verification is work, not a plan. A turn ends
+with work done or an explicit blocker — never with scheduled intentions
+("this will run once the fetcher finishes"). Nothing fires on its own.
+**Mechanical check**: partial — `scripts/validate_dataset.py` enforces (1) and
+(2) for datasets (contract shape, recounted rows, measured `zero_rows`,
+expected-vs-actual entity diff); `data_quality.py` computes rates over the
+captured span and reports the gate population; the rest is orchestration
+doctrine in the skills.

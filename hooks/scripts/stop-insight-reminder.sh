@@ -8,6 +8,14 @@ proj="${CLAUDE_PROJECT_DIR:-$PWD}"
 hass_gate "$proj" || exit 0
 
 root="$proj/.claude/hass-analysis"
+
+# An approval must never outlive the conversation that produced it.
+if [ -f "$root/.apply" ]; then
+  token=$(head -1 "$root/.apply" 2>/dev/null | cut -c1-60)
+  rm -f "$root/.apply"
+  echo "hass-analysis: discarded an unconsumed approval at session end ($token). Approvals are per-action and per-conversation — ask again next time."
+fi
+
 recent_reports=$(find "$root/reports" -name '*.json' -mmin -240 2>/dev/null | head -1)
 [[ -n "$recent_reports" ]] || exit 0
 recent_insights=$(find "$root/insights" -name '*.md' -mmin -240 2>/dev/null | head -1)

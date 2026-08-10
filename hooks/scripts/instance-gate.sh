@@ -90,5 +90,5 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   else
     echo "  Run /hass:init to probe the instance (version, timezone, retention) and install project rules"
   fi
-  echo "  Iron Laws: read-only by default · compute-never-eyeball · correlation ≠ causation · quality gate first"
+  echo "  Iron Laws: nothing changes without your per-action yes · compute-never-eyeball · correlation ≠ causation · quality gate first"
 fi

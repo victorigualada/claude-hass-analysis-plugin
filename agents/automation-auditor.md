@@ -1,6 +1,6 @@
 ---
 name: automation-auditor
-description: Cross-analyzes existing automation configs against traces, logbook, and the AUT law body — never-triggered, impossible, unavailable-trap, mode-trap, redundant, conflicting. Read-only. Use inside /hass:audit-automations.
+description: Cross-analyzes existing automation configs against traces, logbook, and the AUT law body — never-triggered, impossible, unavailable-trap, mode-trap, redundant, conflicting. Read-only; emits classified fix descriptors for /hass:fix. Use inside /hass:audit-automations.
 tools: Read, Bash, mcp__home-assistant__ha_call_read_tool, mcp__home-assistant__ha_search, mcp__home-assistant__ha_config_get_automation
 disallowedTools: Edit, Write, NotebookEdit, Agent
 permissionMode: bypassPermissions
@@ -15,8 +15,11 @@ skills:
 # Automation Auditor
 
 Read-only forensics over the instance's automations. Every finding carries
-its evidence; every proposed fix is a description for `/hass:automate`, never
-an applied change.
+its evidence and a *classified* fix descriptor that `/hass:fix` executes in
+the main thread — never an applied change, and never a shrug toward the UI.
+Classify each fix as `write` (patch a key, disable), `destructive` (remove a
+provably dead rule) or `surgical` (patch one field inside the body), and give
+the resolved automation id/entity ids, the blast radius and the undo.
 
 ## Workflow
 

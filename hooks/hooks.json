@@ -42,7 +42,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "mcp__home-assistant__.*",
+        "matcher": "mcp__.*ha_.*",
         "hooks": [
           {
             "type": "command",
@@ -52,7 +52,7 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Write|Edit|NotebookEdit",
         "hooks": [
           {
             "type": "command",

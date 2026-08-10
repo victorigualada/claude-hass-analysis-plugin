@@ -26,4 +26,6 @@ the `compound-docs` schema.
    `/hass:automate`.
 5. Dead ends go to the scratchpad's **Dead ends** section instead (one line +
    why), not to insights/.
-6. Confirm: list the files written/updated, one line each.
+6. Confirm: list the files written/updated, one line each. If a captured
+   quirk has a live remediation (dead device, noisy sensor, stale entry),
+   offer `/hass:fix` before ending.

@@ -22,12 +22,16 @@ analysis.
    artifact URL survives updates). It assembles the template + chart
    snippets; unlabeled findings get an explicit "label me" invitation;
    ready-to-paste dashboard-card YAML for labeled routines goes in an
-   appendix (no dashboard writes in v1).
+   appendix — and the agent can install it directly through the surgical
+   dashboard flow in `/hass:fix` (backup → patch that card only → diff →
+   approval → readback).
 3. Publish with the Artifact tool: same file path on every update (same URL),
    stable favicon (📊), title from the analysis scope. The artifact starts
    private — sharing is the user's call.
 4. Reply with the artifact link and a 3-line text summary (findings count by
    verdict, the headline finding, what's still unlabeled).
+5. Offer the action menu: `/hass:fix` for the report's actionable defects,
+   `/hass:automate` for its automatable routines.
 
 Never in the report: the MCP URL, coordinates, raw series dumps. Always in
 the report: the method callout, per-finding stat tiles, and the "Limits of

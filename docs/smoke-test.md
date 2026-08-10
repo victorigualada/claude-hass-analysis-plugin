@@ -12,15 +12,22 @@
    ```
 3. Run the pipeline on it:
    ```bash
+   uv run scripts/validate_dataset.py --dataset .claude/hass-analysis/data/smoke_fixture
    uv run scripts/data_quality.py --dataset .claude/hass-analysis/data/smoke_fixture
    uv run scripts/correlate.py --dataset .claude/hass-analysis/data/smoke_fixture
    ```
-   Both must print compact JSON summaries; `correlate.py` must report FDR
-   q-values and skip counters.
+   `validate_dataset.py` must exit 0 (`ok: true`) with a `measured` block whose
+   `rows_total` matches the exporter's report. All three must print compact
+   JSON summaries; `correlate.py` must report FDR q-values and skip counters.
+4. Corrupt one series file (empty its `points` array, leave the manifest's
+   `rows` alone) and re-run `validate_dataset.py`: it must exit 1 with
+   `row_count_mismatch` and `zero_rows` — a validator that passes here is
+   worthless.
 
 ## Live smoke (instance reachable)
 
-Order matters — the write test is last and is answered **no** first.
+Order matters — the mutation tests come last, each answered **no** before
+**yes**, and each tier exercised separately.
 
 1. `/hass:init` — caches instance.json (verify: no URL, no coordinates inside).
 2. `/hass:map` — topology cached; inventory table printed.
@@ -33,6 +40,31 @@ Order matters — the write test is last and is answered **no** first.
    - verify no automation was created in the instance.
 7. Repeat and answer **yes** on a trivial automation:
    - verify readback succeeds and the automation entity is not `unavailable`,
-   - then delete it manually in the HA UI (the plugin cannot delete — that is
-     the point).
-8. Grep the whole session transcript for the MCP secret path — zero hits.
+   - verify the `generated` label landed and `.apply` is gone (single-shot).
+8. `/hass:health` → `/hass:fix`, **write tier**, on something reversible
+   (hide an entity, or set an area on an unassigned one): the exact call is
+   shown before the ask; **no** ⇒ no sentinel, nothing changed; **yes** ⇒
+   readback shows the new value, sentinel consumed. Undo with the inverse
+   action (a fresh approval).
+9. `/hass:fix`, **destructive tier**, on a disposable target (the throwaway
+   automation from step 7, or an orphaned entity health found):
+   - the blast radius and the undo are reported BEFORE the ask, and the
+     reversible cousin (disable) is offered first,
+   - **no** ⇒ nothing removed, no sentinel; **yes** ⇒ `.apply` held
+     `delete:<target>`, the target no longer resolves, and nothing beyond the
+     predicted blast radius vanished.
+10. **Tier crossing must fail** (fastest real assurance, no UI needed): with
+    a plain-slug approval pending, attempt a removal ⇒ denied, sentinel
+    survives; with `delete:<A>` pending, attempt a write ⇒ denied; with
+    `delete:<A>` pending, attempt to remove `<B>` ⇒ denied.
+11. `/hass:fix`, **surgical dashboard edit** (a card whose template raises on
+    `unavailable`): a verbatim backup exists under `backups/` before any
+    write; only a diff is shown; after the write, every untouched key matches
+    the backup byte-for-byte, the dashboard still renders, and the log-error
+    counter for that entity drops to zero.
+12. **Irreversible tier**: ask for a recorder purge. It must be refused
+    without an explicit `irreversible:` approval, must state exactly what is
+    destroyed, and must never be proposed by the agent on its own.
+13. Grep the whole session transcript **and everything under
+    `.claude/hass-analysis/backups/`** for the MCP secret path and for home
+    coordinates — zero hits.

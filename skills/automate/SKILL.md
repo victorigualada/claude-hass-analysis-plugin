@@ -1,11 +1,15 @@
 ---
 name: hass:automate
-description: Turn a validated insight into a Home Assistant automation, a routine helper sensor, or a deviation alert — full YAML shown, explicitly approved, then written via the sentinel-gated pipeline. The ONLY command that writes to the instance.
+description: Turn a validated insight into a Home Assistant automation, a routine helper sensor, or a deviation alert — full YAML shown, explicitly approved, then written via the sentinel-gated pipeline. The authoring write path (see /hass:fix for repairs and removals).
 effort: high
 argument-hint: "<insight or description> [--from <insight-doc>] [--type automation|helper|alert]"
 ---
 
-# Insight → Instance (the only write path)
+# Insight → Instance (the authoring write path)
+
+Scope: this command CREATES new artifacts from insights. Repairing,
+disabling or removing existing objects is `/hass:fix` — same sentinel
+machinery, its own approval token per action.
 
 Everything here is governed by the approval protocol in
 `automation-authoring` (references/identity-blueprints.md) and Iron Laws

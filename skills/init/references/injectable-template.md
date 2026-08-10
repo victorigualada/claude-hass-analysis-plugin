@@ -8,8 +8,17 @@ in `cache/topology.json` (refresh with `/hass:map --refresh`).
 
 ## Iron Laws (full text: plugin docs/iron-laws.md + docs/automation-laws.md)
 
-1. **READ-ONLY BY DEFAULT** — instance writes only via the `/hass:automate`
-   approval flow (sentinel-gated, hook-enforced). Deletes never.
+1. **NO UNAPPROVED MUTATION** — analysis commands never touch the instance.
+   `/hass:automate` (new artifacts) and `/hass:fix` (remediation) mutate it,
+   each action gated by a single-shot `.apply` sentinel in one of three
+   tiers: **write** (reversible: config/registry/service/reload/restart,
+   plain slug), **destructive** (removals — dead devices, orphaned entities,
+   stale config entries, broken automations; `delete:<target>`, one target
+   per approval, blast radius and undo shown first), **irreversible**
+   (recorder purge, backup restore; `irreversible:<scope>`, never proposed by
+   the agent). Approvals never escalate and are never batched. Default to
+   DOING the fix via the API; manual UI steps only when the API genuinely
+   cannot, naming the limitation.
 2. **COMPUTE, NEVER EYEBALL** — correlations/p/q/lags come from
    `uv run <plugin>/scripts/*.py`, not estimation.
 3. **QUALITY GATE FIRST** — `data_quality.py` before any analysis.
@@ -28,12 +37,21 @@ in `cache/topology.json` (refresh with `/hass:map --refresh`).
 9. Generated automations follow the AUT law body (entity_id never device_id,
    unavailable-guards, deliberate `mode:`, no restart-fragile waits,
    `| float(0)`, helper-first, id+alias+provenance description).
+10. **MEASURE THE ARTIFACT, NOT THE INTENT** — counts are recounted from the
+   files that were written; datasets pass
+   `uv run <plugin>/scripts/validate_dataset.py --dataset <dir> --expect <ids>`
+   (exit 0) before anything is computed from them; an agent's completion claim
+   that isn't a structured count is a STOP, so diff on disk; and a zero-result
+   all-clear is confirmed with a second, differently shaped query
+   (`ha_search`'s `state_filter` is a STRING — a list silently matches
+   nothing and reports success).
 
 ## Commands
 
 | | |
 |---|---|
 | `/hass:map` · `/hass:health` | inventory · instance health |
+| `/hass:fix` | act on findings — remove/disable/patch/reload, one approval per action |
 | `/hass:correlate` · `/hass:when` | correlation discovery · event-anchored analysis |
 | `/hass:investigate` | root-cause a concrete occurrence |
 | `/hass:automate` · `/hass:audit-automations` | insight → automation/helper/alert · audit existing |
@@ -45,4 +63,12 @@ in `cache/topology.json` (refresh with `/hass:map --refresh`).
   (`.claude/hass-analysis/scratchpad.md`) records dead ends.
 - Confirmed findings → `/hass:compound`; user-labeled routines accumulate in
   `cache/semantics.json` and improve future verification.
+- Findings from `/hass:health`, `/hass:investigate` and
+  `/hass:audit-automations` are actionable: offer `/hass:fix` rather than a
+  list of UI instructions.
+- `.claude/hass-analysis/backups/` (pre-patch config blobs) and `.apply`
+  belong in the project `.gitignore`.
+- Verification is work, not a plan: wait for the agent inside the turn and act
+  on the result. A turn ends with work done or a named blocker — never with
+  "this will run once the fetch finishes". Nothing fires on its own.
 <!-- HASS-ANALYSIS-PLUGIN:END -->

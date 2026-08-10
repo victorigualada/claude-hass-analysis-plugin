@@ -19,7 +19,9 @@ if [[ "$TOOL" == mcp__home-assistant__* ]]; then
   # Tool-INPUT errors (template syntax, bad arguments) are NOT connectivity
   # failures — three of them must not produce an "instance offline" diagnosis.
   ERRTEXT=$(echo "$INPUT" | jq -r '(.error // .tool_response // {}) | tostring' 2>/dev/null | head -c 500)
-  if echo "$ERRTEXT" | grep -qiE 'SERVICE_CALL_FAILED|template|jinja|invalid.*(argument|param)|VALIDATION_FAILED|schema'; then
+  if echo "$ERRTEXT" | grep -qiE 'BLOCKED \(HA-A|permissionDecision|approval'; then
+    KEY="approval"
+  elif echo "$ERRTEXT" | grep -qiE 'SERVICE_CALL_FAILED|template|jinja|invalid.*(argument|param)|VALIDATION_FAILED|schema'; then
     KEY="mcp-input"
   else
     KEY="mcp"
@@ -46,6 +48,9 @@ fi
 
 if [[ "$COUNT" -ge 3 ]]; then
   case "$KEY" in
+    approval)
+      emit "Third consecutive approval block — this is a POLICY decision, not a failure, and retrying the same call will never succeed. The action needs the user's yes for THIS action, in the right tier: a write takes a plain-slug sentinel, a removal takes 'delete:<target>', a purge or restore takes 'irreversible:<scope>', and approvals never cross tiers. Run the /hass:fix (remediation) or /hass:automate (new artifact) flow: show the exact change, ask, write the sentinel, then call once. If the user already said yes, the token likely does not match this call's identifying arguments — check the target."
+      ;;
     mcp-input)
       emit "Third consecutive HA MCP failure with an INPUT-shaped error (template syntax / bad arguments) — this is NOT the instance being offline. Recovery: (1) if a template is involved, replace attribute-style access (s.attributes.x — raises on missing attrs) with state_attr(eid,'x') or ''; (2) bisect: test connectivity+functions with a trivial render ({{ states.light | list | count }}), then your loop with a plain body, then with the attr body; (3) whole-instance loops truncate — chunk per domain. Do not conclude the instance is down without ha_get_overview(fields=[\"system_info\"]) saying so."
       ;;

@@ -13,10 +13,13 @@ with sources: `docs/automation-laws.md` (AUT-1..40). Theme references in
 1. **Consume `ha_get_skill_guide` first** (Iron Law HA-A9) — the instance's
    vendored best-practices skill is live and versioned with ha-mcp; it wins on
    conflicts about current key names.
-2. **The write pipeline is the only path** (HA-A1): draft →
+2. **No write without the sentinel** (HA-A1). For authored artifacts: draft →
    `proposals/<slug>.yaml` (the verifier hook fires) → validate entities →
    show FULL YAML → explicit user yes → write `.apply` sentinel containing the
    slug → call the write tool with the slug present in the payload → readback.
+   Remediation writes (`/hass:fix`) use the same sentinel — a plain slug for
+   a change, `delete:<target>` for a removal — and approvals never escalate
+   between the two.
 3. **Never guess an entity_id** (AUT-38) — every referenced entity checked
    against `cache/topology.json` or `ha_search`.
 

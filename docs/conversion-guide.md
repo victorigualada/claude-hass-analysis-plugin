@@ -55,10 +55,11 @@ every structural mechanism was preserved.
 | N+1 / blocking-I/O detection | data-quality gate (gaps, flapping, stuck, unavailable) |
 | Code reviewer agents | correlation-analyst + hypothesis-verifier (adversarial) |
 | iron-law-judge | hypothesis-verifier (confounders, FDR survival, n, lag) |
-| Dangerous-ops blocker (`mix ecto.drop`, force-push) | instance-write blocker (read-only default, `.apply` sentinel) |
+| Dangerous-ops blocker (`mix ecto.drop`, force-push) | tiered instance-mutation gate (`.apply` sentinel; write / destructive / irreversible, per action, non-escalating) |
 | Generated-code format hooks | automation-yaml-verifier (AUT mechanical subset) |
 | deps-audit supply chain | — no analog (dropped, not forced) |
-| deploy/submit | `/hass:automate` (the only write path into the instance) |
+| deploy/submit | `/hass:automate` (new artifacts) + `/hass:fix` (remediation) — the two approval-gated write paths |
+| Linter that only reports | `/hass:fix` — findings are executed, not described |
 | Solution docs (`.claude/solutions/`) | insight docs (`.claude/hass-analysis/insights/` + `cache/semantics.json`) |
 
 ## New mechanisms with no source analog
@@ -66,8 +67,15 @@ every structural mechanism was preserved.
 - **The compute pipeline** — fetch → dataset contract → `uv run` scripts →
   compact stdout summary. Source plugins delegate computation to the language
   toolchain; analysis has no toolchain, so the plugin ships one.
-- **Approval sentinel** (`.apply`) — single-shot, slug-bound write approval
-  consumed by the PreToolUse hook. Source plugins never gate MCP writes.
+- **Tiered approval sentinel** (`.apply`) — a single-shot token consumed by
+  the PreToolUse hook, in three grammars: a bare slug (write),
+  `delete:<target>` (one removal, one target) and `irreversible:<scope>`
+  (purge/restore). The hook tiers by the *effective* operation, so a proxy
+  cannot smuggle a removal past a write approval, and refuses cross-grammar
+  reuse in every direction. Source plugins never gate MCP writes.
+- **The remediation loop** — `/hass:fix` turns findings from health,
+  investigate and audit-automations into executed repairs, with a
+  backup→patch→diff→readback protocol for surgical edits of existing config.
 - **Semantic context elicitation** — user-labeled patterns persisted to
   `cache/semantics.json`, fed back as confounders and automation names.
 - **Report artifacts** — `templates/artifact-report.html` +

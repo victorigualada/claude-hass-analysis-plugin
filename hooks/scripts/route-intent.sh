@@ -39,8 +39,12 @@ if echo "$P" | grep -qE 'what happens (when|before|after)|qué (pasa|ocurre) (cu
   suggest when "The user seems to be asking an event-anchored question. Consider /hass:when \"<event>\" — before/after windows with lead/lag direction (the causality-candidate tool)."
 fi
 
+if echo "$P" | grep -qE 'remove|delete|get rid of|clean ?up|borrar|elimina|quitar|limpiar|fix|repair|arregla|repara|soluciona|dead device|orphan|huérfan|log spam|dismiss'; then
+  suggest fix "The user wants a finding acted on, not just diagnosed. Consider /hass:fix — it resolves targets, classifies each item (write / destructive / surgical / ui-only / upstream), shows blast radius and undo, and performs the fix itself under a per-action approval."
+fi
+
 if echo "$P" | grep -qE 'unavailable|not respond|no responde|battery|batería|bateria|stopped working|dejó de funcionar|dejo de funcionar|broken sensor'; then
-  suggest health "The user seems to be describing instance health symptoms. Consider /hass:health — unavailable roster, battery sweep, noisy/stuck sensor detection with fixes."
+  suggest health "The user seems to be describing instance health symptoms. Consider /hass:health — unavailable roster, battery sweep, noisy/stuck sensor detection — and /hass:fix to act on what it finds."
 fi
 
 exit 0

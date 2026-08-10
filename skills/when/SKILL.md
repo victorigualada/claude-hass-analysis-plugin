@@ -29,8 +29,15 @@ areas (same floor) + whole-house presence/person entities. The user can widen
 ## Step 3 — Fetch + gate
 
 Spawn **`data-fetcher`** (history source — event analysis needs raw
-timestamps; `--days` default 14, clamped to retention with a notice). Then
-**`data-quality-auditor`**; stop on `gate.ok: false`.
+timestamps; `--days` default 14, clamped to retention with a notice). Validate
+its output on disk before going further (HA-A16):
+`uv run ${CLAUDE_PLUGIN_ROOT}/scripts/validate_dataset.py --dataset <dir>
+--expect <anchor + responders>` — exit 0, or resume the same agent with the
+gaps it names. A missing anchor series is fatal; missing responders silently
+shrink the analysis.
+
+Then **`data-quality-auditor`**; stop on `gate.ok: false`, and read the
+verdict against the `population` it reports.
 
 ## Step 4 — Compute
 
@@ -71,5 +78,7 @@ Same as `/hass:correlate` steps 5–9, with event-specific emphasis:
   the front door opening by ~3 min, mornings only — leaving-home routine?"),
   `semantics.json` + insights persistence, report artifact via
   **`report-generator`** (the lead/lag chart — `render_charts.py --chart
-  leadlag` — is the centerpiece), and the automation/helper/alert action menu
-  via `/hass:automate`.
+  leadlag` — is the centerpiece), and the action menu: `/hass:automate` for
+  automation/helper/alert, `/hass:fix` when the lead/lag exposed a defect (an
+  ESPHome handler fighting an HA rule, a duplicated template sensor, a
+  polling-quantized sensor worth reconfiguring).

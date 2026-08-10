@@ -26,11 +26,23 @@ wasted fetch).
 Spawn **`data-fetcher`**: window from `--days` (default 7), source auto
 (≤ retention → history 5-min grid; longer → statistics hourly for numerics,
 binaries clamped to retention — tell the user about the clamp). Dataset lands
-in `data/<dataset_id>/`; you receive counts only. **Verify on disk before
-proceeding** — never trust agent prose: `manifest.json` exists, series file
-count matches the entity list, `_progress.txt` covers every entity; resume
-the same agent with the explicit missing list if not. Only ONE MCP-touching
-agent runs at a time (spurious failures otherwise).
+in `data/<dataset_id>/`; you receive counts only. Only ONE MCP-touching agent
+runs at a time (spurious failures otherwise).
+
+**Verify on disk before proceeding** — never trust agent prose (HA-A16):
+
+```bash
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/validate_dataset.py \
+  --dataset .claude/hass-analysis/data/<dataset_id> \
+  --expect <the entity list you asked for>
+```
+
+Exit 0 or the fetch is not done. `missing_entities` ⇒ resume the SAME agent
+(SendMessage) with the explicit missing list; `zero_rows` /
+`row_count_mismatch` ⇒ refetch those entities; `off_contract_payload` ⇒ the
+agent invented a shape, have it rewrite the files. Wait for the resumed agent
+and re-validate inside this turn — never end a turn on "will continue once
+the fetcher finishes".
 
 ## Step 3 — Quality gate (HA-A3)
 
@@ -101,11 +113,18 @@ For each labeled pattern, offer (AskUserQuestion, multiSelect):
 2. **Routine sensor** → `/hass:automate --type helper` (materialize the label
    as a `binary_sensor` the rest of HA can use).
 3. **Deviation alert** → `/hass:automate --type alert`.
-4. **Knowledge only** → already persisted; done.
+4. **Fix the cause** → `/hass:fix` when the pattern exposed a defect rather
+   than a habit: a DERIVED pair pointing at a duplicated template sensor, a
+   flapping sensor inflating the correlation, an entity with no area
+   distorting the scope, an automation fighting a device.
+5. **Knowledge only** → already persisted; done.
 
 ## Iron Laws in play
 
-Read-only throughout (HA-A1 — actions go through /hass:automate). HA-A2/A3/A4
+The analysis mutates nothing; acting on findings goes through
+`/hass:automate` (new artifacts) or `/hass:fix` (repairs and removals), each
+under its own approval (HA-A1). HA-A2/A3/A4
 as wired above. FDR q≤0.05 (HA-A5). Statistics source past retention (HA-A6).
 No raw series in context (HA-A7). Skips reported (HA-A11). Provenance before
-verdict (HA-A15).
+verdict (HA-A15). Dataset validated on disk before it is trusted, gate verdict
+read against its population (HA-A16).
