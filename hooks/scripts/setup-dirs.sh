@@ -12,7 +12,8 @@ hass_gate "$proj" || exit 0
 
 root="$proj/.claude/hass-analysis"
 mkdir -p "$root/data" "$root/insights" "$root/reports" "$root/cache" \
-         "$root/proposals" "$root/backups" "$root/audit" 2>/dev/null
+         "$root/proposals" "$root/backups" "$root/audit" "$root/incidents" \
+         "$root/postmortems" 2>/dev/null
 
 sentinel="$root/.apply"
 if [ -f "$sentinel" ]; then

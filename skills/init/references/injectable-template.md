@@ -72,7 +72,8 @@ in `cache/topology.json` (refresh with `/hass:map --refresh`).
   `/hass:audit-automations` are actionable: offer `/hass:fix` rather than a
   list of UI instructions.
 - `.claude/hass-analysis/backups/` (pre-patch config blobs), `audit/` (the
-  session ledger) and `.apply` belong in the project `.gitignore`.
+  session ledger), `incidents/` (the plugin's own failures, including
+  correction-shaped prompts) and `.apply` belong in the project `.gitignore`.
 - Verification is work, not a plan: wait for the agent inside the turn and act
   on the result. A turn ends with work done or a named blocker — never with
   "this will run once the fetch finishes". Nothing fires on its own.

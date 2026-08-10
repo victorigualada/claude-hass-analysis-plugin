@@ -70,6 +70,15 @@ Then, inside your project: `/hass:init`.
   instance?" has an answer that does not depend on the conversation still
   being in context. Reads are never logged, and neither are config blobs or
   URLs — the file is safe to paste into an issue.
+- **It records its own failures, and publishes none of them** — tool errors,
+  retry loops, rejected proposals and prompts that look like you correcting it
+  are appended locally to `.claude/hass-analysis/incidents/` (gitignored,
+  scrubbed of URLs and tokens), so the plugin can be improved from evidence
+  rather than from recollection. Nothing is sent anywhere: turning that into a
+  bug report is a command you run, the report is anonymized at birth — no
+  entity, area, device or automation names, no measured values, no event times
+  — and filing it requires seeing the exact text first and saying yes. Set
+  `HASS_POSTMORTEM_PROMPT=0` to never be asked about it.
 - **It fixes, it doesn't lecture** — the default is to perform the repair via
   the API; sending you to click through the UI is reserved for what the API
   genuinely cannot do (reauth prompts, Zigbee pairing, vendor apps, physical

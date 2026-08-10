@@ -20,6 +20,8 @@ main context never reads raw series (Iron Law HA-A7).
 ├── proposals/      # generated YAML awaiting approval
 ├── backups/        # pre-patch config blobs
 ├── audit/          # <YYYYMMDD>-<session_id>.jsonl — the session ledger
+├── incidents/      # <YYYYMMDD>-<session_id>.jsonl — the plugin's own failures
+├── postmortems/    # <YYYYMMDD-HHMM>-postmortem.md — anonymized defect reports
 ├── scratchpad.md
 └── .apply          # single-shot approval sentinel (HA-A1), never committed
 ```
@@ -66,6 +68,48 @@ Rules that make it usable:
 - Consumers (`/hass:fix`, `/hass:automate`, `/hass:report`, any "what did you
   change" question) read this file instead of recalling the session, and quote
   failures and denials alongside successes.
+
+## The incident stream (`incidents/`)
+
+The ledger answers "what did the plugin change on my instance". This answers a
+different question — where did the **plugin itself** behave badly — and has a
+different consumer: the postmortem command, which triages these lines against
+the plugin's own source and emits an anonymized defect report to
+`postmortems/`. Same file convention, same append-only JSONL, written by hooks
+(`incident-log.sh`, `error-critic.sh`, `automation-yaml-verifier.sh`) and never
+by the agent that failed — the incidents worth having are the ones it did not
+notice (HA-A16).
+
+| `kind` | Emitted when | Key fields |
+|---|---|---|
+| `tool_failure` | any matched tool call fails | `tool`, `key`, `error`, plus `op`/`targets[]` (HA MCP), `command` (Bash) or `path` (editors) |
+| `user_correction` | a prompt matches a correction shape | `signal` (`rejection` \| `challenge` \| `repetition` \| `contradiction` \| `prohibition`), `prompt` |
+| `retry_loop` | the error critic's 2nd+ consecutive strike on one key | `key`, `tool`, `strike` |
+| `law_violation` | the YAML verifier rejects a proposal | `laws[]`, `path` |
+
+Every line also carries `ts` (tz-aware, HA-A8) and `session`.
+
+```json
+{"ts":"2026-08-10T18:41:07+02:00","session":"a1b2","kind":"retry_loop","key":"mcp-input","tool":"mcp__home-assistant__ha_call_read_tool","strike":3}
+```
+
+Rules:
+
+- **Gate refusals are not duplicated.** A blocked call is already a `denied`
+  line in the ledger, with the gate's own reason; the failure echo is dropped
+  here. A postmortem joins the two streams rather than counting one twice.
+- **Capped at 500 lines per session.** A loop that fires a thousand identical
+  failures is one defect, and a file nobody can read is not evidence.
+- **Scrubbed harder than the ledger** (HA-A10): URLs *and* secret-shaped
+  tokens, capped at 400 chars per field. User prompts land in this file, and
+  what is built from it is meant to leave the machine.
+- **Correction detection is a heuristic**, deliberately: a false positive costs
+  one line, a miss costs a lesson. The triage step re-reads context before
+  calling anything a defect.
+- **Nothing here is published automatically.** The reports in `postmortems/`
+  are anonymized at birth (no entity, area, device or automation names, no
+  values, no event times); filing one as an issue requires the exact body shown
+  and an explicit yes, per HA-A9.
 
 ## Cache freshness (every consumer of `cache/topology.json`)
 

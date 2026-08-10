@@ -154,6 +154,19 @@ fi
 
 [[ ${#findings[@]} -eq 0 ]] && exit 0
 
+# A law the author had to be caught on is a law the author did not carry. That
+# is a defect in the AUT body or in the authoring skill, not just in this YAML,
+# so the violated law ids go to the incident stream for /hass:postmortem.
+if command -v jq >/dev/null 2>&1; then
+  . "$(dirname "${BASH_SOURCE[0]}")/incident-lib.sh"
+  LAWS=$(printf '%s\n' "${findings[@]}" | grep -oE '^AUT-[0-9]+' | sort -u | jq -Rn '[inputs]' 2>/dev/null || echo '[]')
+  ha_incident_append "$proj" \
+    "$(echo "$INPUT" | jq -r '.session_id // "unknown"' 2>/dev/null)" \
+    "law_violation" \
+    "$(jq -nc --argjson laws "$LAWS" --arg file "${FILE#"$proj"/}" \
+        '{laws: $laws, path: $file}')"
+fi
+
 {
   echo "Automation-law findings (docs/automation-laws.md) in $FILE — fix before showing the proposal for approval:"
   for f in "${findings[@]}"; do

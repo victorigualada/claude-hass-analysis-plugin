@@ -4,8 +4,10 @@
 # the loop continue.
 
 proj="${CLAUDE_PROJECT_DIR:-$PWD}"
-. "$(dirname "${BASH_SOURCE[0]}")/instance-gate.sh"
+HERE="$(dirname "${BASH_SOURCE[0]}")"
+. "$HERE/instance-gate.sh"
 hass_gate "$proj" || exit 0
+. "$HERE/incident-lib.sh"
 
 INPUT=$(cat)
 TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
@@ -15,26 +17,24 @@ SESSION=$(echo "$INPUT" | jq -r '.session_id // "default"' 2>/dev/null)
 DIR="/tmp/.claude-hass-failures/${SESSION}"
 mkdir -p "$DIR" 2>/dev/null || exit 0
 
-if [[ "$TOOL" == mcp__home-assistant__* ]]; then
-  # Tool-INPUT errors (template syntax, bad arguments) are NOT connectivity
-  # failures — three of them must not produce an "instance offline" diagnosis.
-  ERRTEXT=$(echo "$INPUT" | jq -r '(.error // .tool_response // {}) | tostring' 2>/dev/null | head -c 500)
-  if echo "$ERRTEXT" | grep -qiE 'BLOCKED \(HA-A|permissionDecision|approval'; then
-    KEY="approval"
-  elif echo "$ERRTEXT" | grep -qiE 'SERVICE_CALL_FAILED|template|jinja|invalid.*(argument|param)|VALIDATION_FAILED|schema'; then
-    KEY="mcp-input"
-  else
-    KEY="mcp"
-  fi
-else
-  CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
-  KEY=$(echo "$CMD" | grep -oE '(pytest|uv|correlate\.py|event_window\.py|data_quality\.py|render_charts\.py|fixture_export\.py)' | head -1)
-  KEY="${KEY:-bash}"
-fi
+# Tool-INPUT errors (template syntax, bad arguments) are NOT connectivity
+# failures — three of them must not produce an "instance offline" diagnosis.
+# The classification lives in incident-lib.sh so the strike counter and the
+# incident stream cannot disagree about what recurred.
+KEY=$(ha_incident_key "$INPUT" "$TOOL")
 
 COUNT_FILE="$DIR/$KEY"
 COUNT=$(($(cat "$COUNT_FILE" 2>/dev/null || echo 0) + 1))
 echo "$COUNT" > "$COUNT_FILE"
+
+# A second identical-class failure is the point where the plugin stopped
+# helping: the first is an error, the second is a loop. Recorded once per
+# strike so /hass:postmortem can see how deep it went before it broke out.
+if [[ "$COUNT" -ge 2 ]]; then
+  ha_incident_append "$proj" "$SESSION" "retry_loop" \
+    "$(jq -nc --arg key "$KEY" --arg tool "$TOOL" --argjson strike "$COUNT" \
+        '{key: $key, tool: $tool, strike: $strike}')"
+fi
 
 emit() {
   jq -nc --arg ctx "$1" \

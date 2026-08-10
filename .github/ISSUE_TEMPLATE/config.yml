@@ -1,0 +1,3 @@
+# The postmortem template is one specific, structured defect shape. Keep the
+# blank-issue escape hatch for everything else (questions, feature ideas).
+blank_issues_enabled: true
