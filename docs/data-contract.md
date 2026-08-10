@@ -135,6 +135,12 @@ already owns.
 history-vs-statistics routing, so a stale value silently changes analysis
 windows. Re-probe with `/hass:init` after a recorder config change.
 
+The `language` field (a plain language name, e.g. `"English"`, `"Español"`)
+is a user preference, not a probed fact: `/hass:init` sets it once, and
+`--update` carries it forward unless the user changes it. It is the source of
+truth for the injected "Response language" rule in CLAUDE.md and the
+SubagentStart language directive — every `/hass:` command replies in it.
+
 ## Dataset layout
 
 ```

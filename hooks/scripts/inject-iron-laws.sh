@@ -7,7 +7,21 @@ proj="${CLAUDE_PROJECT_DIR:-$PWD}"
 . "$(dirname "${BASH_SOURCE[0]}")/instance-gate.sh"
 hass_gate "$proj" || exit 0
 
-jq -n '{hookSpecificOutput: {hookEventName: "SubagentStart", additionalContext:
+# Chosen response language (set by /hass:init). Absent ⇒ English default;
+# emit no directive so nothing changes for un-initialized projects.
+lang=""
+cache="$proj/.claude/hass-analysis/cache/instance.json"
+if [ -f "$cache" ] && command -v jq >/dev/null 2>&1; then
+  lang=$(jq -r '.language // empty' "$cache" 2>/dev/null)
+fi
+lang_line=""
+if [ -n "$lang" ]; then
+  lang_line="- RESPOND IN ${lang} — any user-facing prose you produce (findings, summaries, questions, plans) is written in ${lang}; keep entity ids, code, YAML, paths, statistical terms (p, q, lag, FDR) and verdict labels verbatim
+"
+fi
+
+jq -n --arg lang_line "$lang_line" '{hookSpecificOutput: {hookEventName: "SubagentStart", additionalContext:
+($lang_line +
 "hass-analysis Iron Laws (NON-NEGOTIABLE):
 - NO UNAPPROVED MUTATION — the instance is changed only by the MAIN THREAD, only via /hass:automate (new automations/helpers) or /hass:fix (remediation), and only after the user approved THAT action. Tiers: write (reversible) · destructive (removals) · irreversible (recorder purge, backup restore). Approvals are single-shot, per target, and never escalate across tiers (HA-A1)
 - AS A SUBAGENT you never call instance write/delete/service tools and never create the .apply approval sentinel — you analyse, plan and draft; the main thread asks the user and executes
@@ -30,4 +44,4 @@ jq -n '{hookSpecificOutput: {hookEventName: "SubagentStart", additionalContext:
 - ZERO IS A CLAIM — an empty result set is the shape a malformed query takes (ha_search state_filter is a STRING; a list silently matches nothing); confirm every all-clear with a second, differently shaped query, and treat many entities sharing one identical value as a clamped metric, not a measurement (HA-A16)
 - EVERY CHANGE IS IN THE LEDGER — hooks append every instance write, approval, refusal and cache update to .claude/hass-analysis/audit/<date>-<session>.jsonl. When you report what was changed, READ that file instead of recalling it, and include failures and denials; a change with no row did not happen (HA-A17)
 - GENERATED AND PATCHED AUTOMATIONS follow docs/automation-laws.md — entity_id never device_id (AUT-1), pin state-trigger intent (AUT-2), unavailable-guards (AUT-3), native constructs over Jinja (AUT-8), explicit mode chosen for the retrigger shape (AUT-18/19), no restart-fragile long waits (AUT-21/22), | float(0) defaults (AUT-26), helpers over template spaghetti (AUT-30/31), id+alias+description with insight provenance (AUT-34), resolve every entity id against the registry before acting (AUT-38)
-- VERIFY BEFORE CLAIMING DONE — after a write: readback and entity not unavailable; after a removal: the target no longer resolves and nothing beyond the stated blast radius is gone; after a service call: the observable effect (repair gone, log errors at zero). A failed action stops the queue and is reported (AUT-39)"}}'
+- VERIFY BEFORE CLAIMING DONE — after a write: readback and entity not unavailable; after a removal: the target no longer resolves and nothing beyond the stated blast radius is gone; after a service call: the observable effect (repair gone, log errors at zero). A failed action stops the queue and is reported (AUT-39)")}}'

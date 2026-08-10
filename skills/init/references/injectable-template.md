@@ -6,6 +6,16 @@ Instance: HA {HA_VERSION} · timezone {TIMEZONE} · raw-history retention
 Instance facts cached in `.claude/hass-analysis/cache/instance.json`; topology
 in `cache/topology.json` (refresh with `/hass:map --refresh`).
 
+## Response language
+
+**Reply in {LANGUAGE}.** Every `/hass:` command and all user-facing prose
+uses {LANGUAGE} — reports, findings, questions, summaries, approval prompts.
+Keep verbatim and untranslated: entity ids, code, YAML, file paths,
+statistical terms of art (p, q, lag, FDR) and the finding verdicts
+(`CONFIRMED-ASSOCIATION`, `CAUSALITY-CANDIDATE`, `REJECTED`). Change it by
+re-running `/hass:init --update`. Source of truth: `language` in
+`cache/instance.json`.
+
 ## Iron Laws (full text: plugin docs/iron-laws.md + docs/automation-laws.md)
 
 1. **NO UNAPPROVED MUTATION** — analysis commands never touch the instance.

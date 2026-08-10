@@ -84,7 +84,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 
   cache="$proj/.claude/hass-analysis/cache/instance.json"
   if [ -f "$cache" ] && command -v jq >/dev/null 2>&1; then
-    summary=$(jq -r '"  Instance: HA \(.version // "?") · tz \(.timezone // "?") · retention ~\(.retention_days // "?")d · statistics \(if .statistics_ok then "available" else "unprobed" end)"' \
+    summary=$(jq -r '"  Instance: HA \(.version // "?") · tz \(.timezone // "?") · retention ~\(.retention_days // "?")d · statistics \(if .statistics_ok then "available" else "unprobed" end)\(if .language then " · replies in \(.language)" else "" end)"' \
       "$cache" 2>/dev/null)
     [ -n "$summary" ] && echo "$summary"
   else
