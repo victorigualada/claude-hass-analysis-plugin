@@ -41,11 +41,20 @@ HA_JQ_ARGS='
       (.tool_input.arguments
        | if type == "string" then (fromjson? // {}) else . end) ]
     | map(select(type == "object"));
-  def ha_pick($re): ha_objs | map(to_entries[] | select(.key | test($re)));
+  # ha_config_set_* / the write proxy wrap the real identity of the artifact —
+  # its `alias`, `description` and `id` — inside a `config` object. to_entries
+  # on the outer object alone would only ever see the key `config` and miss the
+  # slug the approval names, so a legitimate authoring write could never match.
+  # Descend ONE level into `config`, still filtering by the key whitelist below:
+  # a secret in the blob lives under a non-whitelisted key (token/access_token)
+  # and stays opaque, but the identity fields become visible again.
+  def ha_pick($re):
+    [ ha_objs[] | ., (.config? | select(type == "object")) ]
+    | map(to_entries[] | select(.key | test($re)));
 '
 
 # Identifier-shaped fields: matched EXACTLY (see ha_target_matches).
-HA_ID_RE='^(device_id|entity_id|entry_id|config_entry_id|subentry_id|target|identifier|slug|id|unique_id|area_id|helper_id|automation_id)$'
+HA_ID_RE='^(device_id|entity_id|entry_id|config_entry_id|subentry_id|target|identifier|slug|id|unique_id|area_id|helper_id|automation_id|script_id)$'
 # Human-text fields: matched as substrings — the authoring flow puts the
 # approved slug inside a generated alias or description.
 HA_TEXT_RE='^(alias|name|description|title)$'
@@ -86,8 +95,10 @@ ha_text_values() {
 }
 
 # Identifying argument values only — never the whole payload. A token (or a
-# target) appearing in a free-text field must not authorize anything, and a
-# config blob must not reach the ledger (HA-A10: dashboards carry tokens).
+# target) appearing in a free-text field must not authorize anything. Only the
+# whitelisted identity keys are read — one level into `config` too — so the
+# config blob itself never reaches the ledger (HA-A10: dashboards carry tokens,
+# but under non-whitelisted keys).
 ha_id_values() {
   { ha_id_scalars "$1"; ha_text_values "$1"; } | grep -v '^$'
 }

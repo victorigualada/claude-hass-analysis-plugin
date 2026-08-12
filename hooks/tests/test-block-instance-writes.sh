@@ -5,9 +5,15 @@
 
 # ---------------------------------------------------------------------------
 # WRITE tier — plain slug
+#
+# ha_config_set_automation wraps the artifact's identity — alias, description,
+# id — inside a `config` object; the top level carries only `identifier`,
+# `config`, `python_transform`. Every authoring case below uses that real
+# nested shape. Hand-writing a flat {"alias":...} (the shape the MCP client
+# never sends) is exactly what once let the slug-in-config blindness ship.
 # ---------------------------------------------------------------------------
 rm -f "$SENTINEL"
-run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"alias":"x"}')"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"config":{"alias":"x"}}')"
 check "write denied without sentinel" denied
 check "deny cites HA-A1" '[[ "$LAST_OUT" == *"HA-A1"* ]]'
 check "deny points at the approval flow" '[[ "$LAST_OUT" == *"/hass:fix"* || "$LAST_OUT" == *"/hass:automate"* ]]'
@@ -16,14 +22,24 @@ run_hook block-instance-writes.sh <<< "$(mcp_call ha_call_write_tool '{"name":"h
 check "write proxy denied without sentinel" denied
 
 echo "routine-going-to-bed" > "$SENTINEL"
-run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"alias":"Bedroom","description":"proposal routine-going-to-bed from dataset x"}')"
-check "write allowed with matching slug" allowed
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"config":{"alias":"Bedroom","description":"proposal routine-going-to-bed from dataset x"}}')"
+check "write allowed with matching slug nested in config" allowed
 check "sentinel consumed after allow" '[[ ! -f "$SENTINEL" ]]'
 
 echo "routine-going-to-bed" > "$SENTINEL"
-run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"alias":"unrelated automation"}')"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"config":{"alias":"unrelated automation"}}')"
 check "write denied on slug mismatch" denied
 check "sentinel survives mismatch" '[[ -f "$SENTINEL" ]]'
+
+# The authoring identity — nested alias, nested config.id, and the top-level
+# identifier — are each an approvable target of the same create.
+echo "hass_analysis_welcome_20260810" > "$SENTINEL"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"identifier":"automation.welcome","config":{"id":"hass_analysis_welcome_20260810","alias":"Bienvenida"}}')"
+check "config.id (nested) authorizes the create" allowed
+echo "automation.welcome" > "$SENTINEL"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"identifier":"automation.welcome","config":{"id":"hass_analysis_welcome_20260810","alias":"Bienvenida"}}')"
+check "top-level identifier authorizes the create" allowed
+rm -f "$SENTINEL"
 
 # Service calls and restarts mutate the instance and are gated the same way.
 rm -f "$SENTINEL"
@@ -74,10 +90,29 @@ run_hook block-instance-writes.sh <<< "$(mcp_call ha_remove_device '{"device_id"
 check "too-short token rejected" denied
 check "too-short sentinel destroyed" '[[ ! -f "$SENTINEL" ]]'
 
-# The token must sit in an identifying field, not in free text.
+# The token must sit in a whitelisted identifying field, not in free text —
+# and the whitelist holds one level down into `config` too.
 echo "routine-going-to-bed" > "$SENTINEL"
-run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"alias":"other","note":"routine-going-to-bed"}')"
-check "token in a free-text field authorizes nothing" denied
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"config":{"alias":"other","note":"routine-going-to-bed"}}')"
+check "token in a non-whitelisted config field authorizes nothing" denied
+rm -f "$SENTINEL"
+
+# HA-A10: descending into `config` must not turn its secrets into approvable
+# targets. A token living under a non-whitelisted key (access_token) stays
+# opaque — it authorizes nothing and never reaches the ledger.
+echo "eyJSECRETtokenABC123" > "$SENTINEL"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_call_write_tool '{"name":"ha_set_dashboard","arguments":{"dashboard_id":"lovelace.home","config":{"title":"Home","access_token":"eyJSECRETtokenABC123"}}}')"
+check "a secret under a non-whitelisted config key is not an approvable target" denied
+rm -f "$SENTINEL"
+
+# The write proxy carrying a nested-config write (script_id + config.alias):
+# the id and the nested alias are both approvable, in both argument shapes.
+echo "welcome-script" > "$SENTINEL"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_call_write_tool '{"name":"ha_config_set_script","arguments":"{\"script_id\":\"welcome-script\",\"config\":{\"alias\":\"Bienvenida\"}}"}')"
+check "proxy script write: script_id authorizes (string args)" allowed
+echo "Bienvenida" > "$SENTINEL"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_call_write_tool '{"name":"ha_config_set_script","arguments":{"script_id":"welcome-script","config":{"alias":"Bienvenida"}}}')"
+check "proxy script write: nested alias authorizes (object args)" allowed
 rm -f "$SENTINEL"
 
 # Proxies are tiered by the tool they carry, not by the proxy name.
@@ -160,10 +195,11 @@ echo "reload-light.hallway" > "$SENTINEL"
 run_hook block-instance-writes.sh <<< "$(mcp_call ha_call_service '{"domain":"light","service":"turn_on","target":{"entity_id":["light.hallway","reload-light.hallway"]}}')"
 check "nested target ids are matched" allowed
 
-# The authoring flow puts the slug in alias/description — substring stays.
+# The authoring flow puts the slug in alias/description (nested in config) —
+# substring matching on human-text fields stays.
 echo "routine-going-to-bed" > "$SENTINEL"
-run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"alias":"Bedtime (routine-going-to-bed)","description":"generated"}')"
-check "slug inside a human-text field still authorizes the write" allowed
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"config":{"alias":"Bedtime (routine-going-to-bed)","description":"generated"}}')"
+check "slug inside a nested human-text field still authorizes the write" allowed
 rm -f "$SENTINEL"
 
 # The sentinel is not editable under ANY spelling of its path.
@@ -211,7 +247,7 @@ check "write approval cannot authorize a removal" denied
 check "write approval survives the removal attempt" '[[ -f "$SENTINEL" ]]'
 
 echo "delete:dev9" > "$SENTINEL"
-run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"alias":"dev9"}')"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"config":{"alias":"dev9"}}')"
 check "removal approval cannot authorize a write" denied
 
 echo "delete:sensor.noisy" > "$SENTINEL"
@@ -261,6 +297,8 @@ parity "backup delete tiering"     ha_manage_backup     '{"action":"delete","slu
 parity "purge tiering"             ha_call_service      '{"service":"recorder.purge_entities","entity_id":"sensor.noisy"}' "irreversible:sensor.noisy"
 parity "read proxy"                ha_get_history       '{"entity_ids":"sensor.x","start_time":"24h"}'    ""
 parity "nested target"             ha_call_service      '{"service":"light.turn_on","target":{"entity_id":["light.hall"]}}' "light.hall"
+parity "nested config alias"       ha_config_set_automation '{"config":{"alias":"Bedtime bienvenida-slug"}}'        "bienvenida-slug"
+parity "nested config id"          ha_config_set_script     '{"script_id":"welcome-script","config":{"alias":"x"}}' "welcome-script"
 
 # ---------------------------------------------------------------------------
 # Reads stay free
@@ -295,6 +333,6 @@ check "malformed input fails open" allowed
 OLD_PROJ="$CLAUDE_PROJECT_DIR"; OLD_HOME="$HOME"
 export CLAUDE_PROJECT_DIR="$SANDBOX/other"; mkdir -p "$CLAUDE_PROJECT_DIR"
 export HOME="$SANDBOX/otherhome"; mkdir -p "$HOME"
-run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"alias":"x"}')"
+run_hook block-instance-writes.sh <<< "$(mcp_call ha_config_set_automation '{"config":{"alias":"x"}}')"
 check "gate closed => no blocking outside HA projects" allowed
 export CLAUDE_PROJECT_DIR="$OLD_PROJ"; export HOME="$OLD_HOME"
