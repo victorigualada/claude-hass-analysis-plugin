@@ -147,11 +147,17 @@ Default to local. A silent `gh issue create` is a bug in this command.
 On yes:
 
 ```bash
+# One source of truth for the filing target: plugin.json's repository field,
+# never a literal duplicated here (D1). If this does not resolve, stop — see
+# the "repository does not resolve" edge below.
+repo="$(jq -r .repository "${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json" \
+  | sed 's#https://github.com/##')"
+
 # Dedup first — the fingerprint comment at the foot of every body is the key.
-gh issue list --repo victorigualada/claude-hass-analysis-plugin \
+gh issue list --repo "$repo" \
   --search "in:body <fingerprint>" --state all --json number,title,url
 # New defect: file the rendered template body verbatim.
-gh issue create --repo victorigualada/claude-hass-analysis-plugin \
+gh issue create --repo "$repo" \
   --title "<class>: <defect title>" --body-file <rendered-body> --label postmortem
 ```
 
