@@ -26,11 +26,19 @@ contextless on a switch = physical use or an on-device/vendor layer below.
 
 ## Layer 2 — HA-side controllers
 
-- **Automations/scripts/scenes touching the entity**: `ha_search` config-body
-  search (`search_types: ["automation", "script", "scene"]`) with the
-  entity_id. An automation touching BOTH sides of a candidate pair is a
-  common cause (verifier kills the pair as a statistical finding; reports it
-  as a mechanical link instead).
+- **Automations/scripts/scenes touching the entity**: read the prebuilt
+  reverse index `cache/automation_refs.json` when present — union
+  `by_entity[eid]` + `by_device[device_id]` + `by_area[area]` (HA's own
+  device-page resolution; the builder can't fold device/area into by_entity
+  because topology.json has no device_id). No file ⇒ fall back to a live
+  `ha_search` config-body search (`search_types: ["automation", "script",
+  "scene"]`). Either way, an automation touching BOTH sides of a candidate
+  pair — A in a `trigger`, B in an `action` of one `ref` — is a common cause
+  (verifier kills the pair as a statistical finding; reports it as a
+  mechanical link instead). **Honesty**: if the index reports
+  `unresolved_templates > 0`, "no controller found" is UNVERIFIED, not
+  "none" — dynamic `entity_id` templates are unindexed. The index covers
+  automations/scripts/scenes only; search helpers live (next bullet).
 - **Helpers deriving from it**: template/derivative/threshold/trend/
   utility_meter helpers referencing the entity (`ha_search` helpers).
 - **Schedule/tod helpers** gating automations that touch it.

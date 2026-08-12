@@ -13,7 +13,7 @@ main context never reads raw series (Iron Law HA-A7).
 
 ```
 .claude/hass-analysis/
-├── cache/          # instance.json, topology.json, semantics.json, sources.json
+├── cache/          # instance.json, topology.json, semantics.json, sources.json, automation_refs.json
 ├── data/<dataset_id>/     # fetched series (below)
 ├── reports/<dataset_id>/  # script outputs + charts
 ├── insights/       # compound docs
@@ -140,6 +140,55 @@ is a user preference, not a probed fact: `/hass:init` sets it once, and
 `--update` carries it forward unless the user changes it. It is the source of
 truth for the injected "Response language" rule in CLAUDE.md and the
 SubagentStart language directive — every `/hass:` command replies in it.
+
+## `automation_refs.json` — the entity→controllers reverse index
+
+HA links automations to entities by *parsing config*, not by any stored table:
+each automation computes its `referenced_entities`/`referenced_devices`/
+`referenced_areas` in memory, and the `search` integration inverts them on
+demand (that is what the device page's "automations that use this device"
+shows). ha-mcp exposes none of that, so `/hass:map` reconstructs it —
+`build_automation_refs.py` parses dumped automation/script/scene bodies into
+three reverse maps mirroring HA's own `automations_with_entity` /
+`automations_with_device` / `automations_with_area` helpers:
+
+```
+by_entity:  { "<entity_id>": [ {ref, roles[], via} ] }   # via: direct | template-static
+by_device:  { "<device_id>": [ {ref, roles[]} ] }
+by_area:    { "<area_id>":   [ {ref, roles[]} ] }
+by_label:   { "<label_id>":  [ {ref, roles[]} ] }
+refs:       { "<ref>": {kind, id?, alias?} }              # ref = the config filename stem
+```
+
+`roles` ⊆ {`trigger`, `condition`, `action`} — the causal-direction signal:
+an entity in a `trigger` is read, one in an `action` is (usually) actuated. A
+correlated pair with A in a trigger and B in an action of ONE `ref` is
+A-drives-B, a mechanical link, not a finding (hidden-controllers
+COMMON-CAUSE-AUTOMATION). Granularity is the top-level section only — a read
+inside an action-block condition still shows `action`; consumers re-read the
+body for exact role.
+
+**Consumers union the three buckets themselves.** topology.json carries no
+`device_id`, so the builder cannot fold device/area references into
+`by_entity`. For entity X with device D and area A, the controllers touching X
+are `by_entity[X] + by_device[D] + by_area[A]` (+ `by_label` per label). The
+provenance-scout already fetches D (`ha_get_entity`) and has A (topology).
+
+`unresolved_templates` (int) is the honesty marker: templates that select
+entity_ids dynamically (`expand()` over a variable, `states[...]`,
+`trigger.entity_id`, string concatenation) resolve to targets NOT in
+`by_entity`. **Absence of an entity from this index is therefore not proof no
+automation touches it** — a consumer that finds nothing must say so when
+`unresolved_templates > 0`, per the plugin's UNVERIFIED-not-silence rule.
+`unparseable[]` lists config files that failed to load (never fatal). Scope is
+automations/scripts/scenes only — template/threshold *helpers* (Layer-3
+derivation) are searched live by the provenance-scout, not indexed here.
+
+Freshness: rebuilt by `/hass:map` alongside `topology.json`; stale the same
+way (a renamed/deleted automation lingers). A consumer that reads it treats a
+missing file as "not yet mapped" and falls back to a live `ha_search`
+config-body search — the index is an optimization and an honesty aid, never a
+correctness dependency.
 
 ## Dataset layout
 

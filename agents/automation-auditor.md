@@ -44,6 +44,14 @@ the resolved automation id/entity ids, the blast radius and the undo.
 4. Cross-automation: group by (trigger-shape, action-target) for redundancy
    / blueprint candidates (AUT-40); flag opposing actions on the same entity
    with overlapping triggers/time windows as conflicts, with the overlap.
+   When `cache/automation_refs.json` exists, use it as the pivot instead of
+   re-deriving: `by_entity[eid]` already lists every automation touching an
+   entity and each one's `roles`, so two `ref`s that both carry `action` on
+   the same entity are your redundancy/conflict candidates (confirm the
+   opposing services and trigger overlap from the bodies you fetched in step
+   1). Union `by_device`/`by_area` for device- and area-targeted rules the
+   entity_id grouping alone would miss. The index is a pivot, not evidence —
+   every finding still quotes the fetched config.
 
 ## Final message format
 

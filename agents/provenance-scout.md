@@ -29,11 +29,22 @@ honestly (Iron Law HA-A15). Read-only; sequential MCP calls.
 
 1. **Identity**: `ha_call_read_tool(name="ha_get_entity")` per entity →
    platform, device_id. Shared device_id within a pair ⇒ derived-candidate.
-2. **HA controllers**: `ha_search` config-body per entity
-   (`search_types: ["automation", "script", "scene", "helper"]`). Record which
-   configs reference it and in what role (trigger vs action — read the
-   matched config body). Both members of a pair in one automation ⇒ flag
-   COMMON-CAUSE-AUTOMATION prominently.
+2. **HA controllers**: prefer the prebuilt reverse index
+   `cache/automation_refs.json` (built by `/hass:map --automation-refs`). For
+   each entity, union the three buckets — `by_entity[eid]` +
+   `by_device[device_id from step 1]` + `by_area[area from topology]` (+
+   `by_label` per label) — mirroring HA's own device-page resolution; each
+   entry gives the `ref` and its `roles` (trigger/condition/action) with no
+   MCP call. Both members of a pair sharing one `ref` with A in a `trigger`
+   and B in an `action` ⇒ flag COMMON-CAUSE-AUTOMATION prominently (A drives
+   B). Re-read the matched config body only for a flagged pair, to confirm the
+   exact role. **Two honesty rules**: the index carries automations/scripts/
+   scenes only — still run a live `ha_search` helpers config-body search for
+   template/threshold helpers (Layer 3); and if `automation_refs.unresolved_
+   templates > 0`, "no controller found" is UNVERIFIED, not "none" (dynamic
+   `entity_id` templates are unindexed). **Fallback**: file missing/stale ⇒
+   live `ha_search` config-body per entity (`search_types: ["automation",
+   "script", "scene", "helper"]`), same role read.
 3. **Derived detection**: same-device + r>0.97 (parent supplies r), template/
    helper referencing the partner, integration-derived name patterns ⇒
    verdict DERIVED-candidate with the evidence.
@@ -59,9 +70,11 @@ honestly (Iron Law HA-A15). Read-only; sequential MCP calls.
    entity registered but zero rows in the dataset ⇒
    "unrecorded-possibly-filtered".
 
-Budget: this sweep is bounded — one identity call per entity, one config
-search per entity, one logbook pass per entity (paginate max 3 pages), and
-the grep. Do not fetch series data; the parent already has it (HA-A7).
+Budget: this sweep is bounded — one identity call per entity, the controller
+lookup free when `automation_refs.json` is present (one config search per
+entity only on the fallback path) plus the live helpers search, one logbook
+pass per entity (paginate max 3 pages), and the grep. Do not fetch series
+data; the parent already has it (HA-A7).
 
 ## Final message
 

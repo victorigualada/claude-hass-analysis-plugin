@@ -2,7 +2,7 @@
 name: hass:map
 description: Build or refresh the installation inventory — floors, areas, entities, kinds, statistics availability, disabled entities. Dump-worker + deterministic-merge pipeline; caches the topology every other command reuses. Use first in a new project or when scopes look stale.
 effort: medium
-argument-hint: "[--refresh] [--include-disabled] [--areas a,b]"
+argument-hint: "[--refresh] [--include-disabled] [--automation-refs] [--areas a,b]"
 ---
 
 # Installation Map
@@ -115,7 +115,13 @@ is what makes checking cheaper than assuming.
    (`include_hidden: true`, `limit: 500`) → `entities/*.jsonl`; the merge
    then reports `inactive_entities`. Skipping this phase skips ~28 calls on
    a large instance; the active map is complete without it.
-8. **Merge (main session, deterministic)**:
+8. **Phase E (opt-in) — automation refs dump**: only if the user asked for it
+   (`--automation-refs`). Spawn `topology-mapper` (task `config-dump`) → per-
+   config JSON bodies under `registry/configs/{automation,script,scene}/`.
+   Verify on disk: `configs/automation/` is non-empty (unless the instance has
+   no automations) and read `_progress.txt` for any `non-json`/`empty` notes.
+   ~3 MCP calls (one per surface); skip and the base map is unaffected.
+9. **Merge (main session, deterministic)**:
 
    ```bash
    uv run ${CLAUDE_PLUGIN_ROOT}/scripts/merge_topology.py \
@@ -128,7 +134,19 @@ is what makes checking cheaper than assuming.
    Exit 1 ⇒ the reconciliation JSON names what's missing (TRUNCATED renders,
    missing areas, dupes) — fix by resuming the right worker phase, re-merge.
    Never hand-edit topology.json.
-9. **Present the inventory** from the MERGE OUTPUT (not agent prose):
+
+   Then, **only if Phase E ran**, build the reverse index (independent of the
+   topology merge — it reads `configs/`, not `attrs/`):
+
+   ```bash
+   uv run ${CLAUDE_PLUGIN_ROOT}/scripts/build_automation_refs.py \
+     --configs .claude/hass-analysis/cache/registry/configs \
+     --out .claude/hass-analysis/cache/automation_refs.json
+   ```
+
+   Report its `unresolved_templates` and any `unparseable` in the summary —
+   both bound how complete the index is (see docs/data-contract.md).
+10. **Present the inventory** from the MERGE OUTPUT (not agent prose):
 
    | Floor | Area | Active | numeric | binary | with statistics | inactive |
    |---|---|---|---|---|---|---|
@@ -138,7 +156,7 @@ is what makes checking cheaper than assuming.
    does directly), inactive (disabled) totals when Phase D ran —
    registry entries the state machine doesn't run, excluded from analysis —
    and any `problems` list from the merge.
-10. **Analysis-readiness notes** (from topology.json): areas with <2
+11. **Analysis-readiness notes** (from topology.json): areas with <2
    analyzable entities; numeric sensors without `state_class` (no long-term
    statistics — fixable per entity in HA settings); the retention note from
    `instance.json`.

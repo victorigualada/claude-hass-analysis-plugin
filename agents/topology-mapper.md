@@ -46,7 +46,7 @@ merged JSON from end-of-run memory; the main session merges with
 
 ## Inputs (provided via prompt)
 
-1. **task**: `floors` | `search-dump` | `attrs-dump` | `no-area-dump`
+1. **task**: `floors` | `search-dump` | `attrs-dump` | `no-area-dump` | `config-dump`
 2. **checklist**: bounded list (≤10 areas, or the domain list)
 3. **registry_dir**: `.claude/hass-analysis/cache/registry/`
 
@@ -102,6 +102,30 @@ these lines are no-area entities for the merge). A render that times out →
 bisect the domain batch; a big domain alone → split alphabetically
 (`and s.entity_id < 'sensor.m'` / `>= 'sensor.m'`), appending both halves to
 the same file.
+
+### config-dump (OPTIONAL — automation/script/scene bodies for the refs index)
+Only when the orchestrator asks for the reverse index (`--automation-refs`).
+Dump config BODIES, one surface at a time (narrowest first — automations,
+scripts, scenes; NEVER dashboards here), each config written to its own
+**JSON** file so `build_automation_refs.py` can parse it:
+
+- `ha_search(search_config_bodies=true, ...)` scoped to ONE domain per call
+  (automation, then script, then scene). One call per surface — do not fetch
+  one automation at a time.
+- For every returned match, write its config body verbatim as JSON to
+  `<registry>/configs/<kind>/<entity_id>.json` (filename stem = the returned
+  `entity_id`, e.g. `configs/automation/automation.evening_lights.json`). The
+  stem is the index's canonical `ref` — name it exactly the entity_id.
+- The body MUST be written as a JSON object. If a surface returns text/YAML
+  rather than a JSON dict, write it anyway and note `config-dump: <kind>
+  non-json` in `_progress.txt` — the builder records it under `unparseable`
+  rather than failing, and the orchestrator sees the gap.
+- A surface with zero results (no scripts, no scenes) is normal — write
+  nothing for it and note `config-dump: <kind> empty`.
+
+Paginate exactly like search-dump (`offset = next_offset`), appending each
+page's matches as more per-config files. Never merge or invert here — the
+main session runs the builder.
 
 ## Final message (facts from DISK, not memory)
 
