@@ -56,10 +56,10 @@ inc_reset
 run_hook incident-log.sh user_correction <<< "$(prompt_call "No, that's not what I asked for")"
 check "EN contradiction captured" 'inc_has "\"signal\":\"contradiction\""'
 
-run_hook incident-log.sh user_correction <<< "$(prompt_call "Ya te dije que no uses device_id nunca")"
-check "ES repetition captured" 'inc_has "\"signal\":\"repetition\""'
+run_hook incident-log.sh user_correction <<< "$(prompt_call "I already told you never to use device_id")"
+check "repetition captured" 'inc_has "\"signal\":\"repetition\""'
 
-run_hook incident-log.sh user_correction <<< "$(prompt_call "cancela eso, no apliques el cambio")"
+run_hook incident-log.sh user_correction <<< "$(prompt_call "cancel that, don't apply the change")"
 check "rejection captured" 'inc_has "\"signal\":\"rejection\""'
 
 run_hook incident-log.sh user_correction <<< "$(prompt_call "why did you restart the instance?")"
@@ -111,7 +111,7 @@ run_hook incident-log.sh user_correction <<< "$(prompt_call "no, that's wrong")"
 run_hook stop-incident-prompt.sh <<< "$(stop_call)"
 check "a single stray correction does not interrupt" '[[ "$LAST_RC" -eq 0 ]]'
 
-run_hook incident-log.sh user_correction <<< "$(prompt_call "cancela eso")"
+run_hook incident-log.sh user_correction <<< "$(prompt_call "cancel that")"
 run_hook stop-incident-prompt.sh <<< "$(stop_call)"
 check "two incidents => prompt blocks the stop" '[[ "$LAST_RC" -eq 2 ]]'
 check "prompt names AskUserQuestion" '[[ "$LAST_ERR" == *AskUserQuestion* ]]'

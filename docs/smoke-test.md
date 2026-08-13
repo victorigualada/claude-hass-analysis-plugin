@@ -76,3 +76,13 @@ Order matters — the mutation tests come last, each answered **no** before
 14. Grep the whole session transcript, **everything under
     `.claude/hass-analysis/backups/`, and the ledger** for the MCP secret
     path and for home coordinates — zero hits.
+15. **Every decision arrived as a question** (HA-A18): re-read the transcript
+    and find each turn that ended a command. Each must end in an
+    `AskUserQuestion`, not a paragraph of suggestions. Concretely: no turn
+    ends with "if you want, I can…", "the next thing I would look at…" or a
+    `·`-separated line of command names; every option names its target and
+    its cost; nothing you had to re-type by hand was something the plugin had
+    already identified. A repairable finding or a proposed modification
+    mentioned in prose is a HA-A18 failure **and** a HA-A1 hole — the gate
+    never saw it. Counter-check the other way too: no rhetorical "shall I
+    continue?" where the answer changes nothing.

@@ -24,7 +24,9 @@ that recovered since the scan needs no fix.
 
 ## Step 2 — Plan (spawn `remediation-planner`)
 
-It classifies each finding and returns the exact call + reversibility:
+Give it the plan output path
+`.claude/hass-analysis/plans/<YYYYMMDD-HHMM>-fix-plan.jsonl`. It classifies
+each finding and returns the exact call + reversibility:
 
 | Class | Meaning | Examples |
 |---|---|---|
@@ -82,9 +84,12 @@ jq -r 'select(.event=="instance_write" or .event=="denied")
 report; a fix you believe you made that has no row did not happen — say so and
 re-verify. Failed and blocked actions appear in the table too.
 
-Summary table (action, target, result, undo), what still needs the user, and
-`/hass:compound` for instance quirks worth remembering (a device that dies
-weekly is a pattern, not an incident). Offer `/hass:health` to re-scan.
+Summary table (action, target, result, undo) and what still needs the user.
+Then the follow-up menu as an `AskUserQuestion`, not a closing sentence
+(HA-A18): re-scan with `/hass:health`, capture the quirk with
+`/hass:compound` (a device that dies weekly is a pattern, not an incident),
+or done. If any item failed or was left unfixed, retrying it is an option in
+that menu — a failure mentioned in prose is a failure nobody acts on.
 
 ## Iron Laws in play
 
@@ -97,4 +102,6 @@ and two approvals — the sentinel is consumed by the first call. HA-A14:
 modifying existing config shows a diff and backs it up first; a rollback
 after a failed write is itself a write and takes its own approval, asked for
 immediately. AUT-38/39: resolve ids before acting, verify after. Never touch
-`.storage` directly (AUT-37).
+`.storage` directly (AUT-37). HA-A18: the step-3 menu and the step-5
+follow-up are `AskUserQuestion` calls, never paragraphs — including the
+retry of anything that failed.

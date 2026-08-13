@@ -60,6 +60,16 @@ re-running `/hass:init --update`. Source of truth: `language` in
    `.claude/hass-analysis/audit/<date>-<session>.jsonl`. "What did you change"
    is answered by reading that file — including failures and denials — never
    by recalling the conversation.
+12. **DECISIONS ARE ASKED, NOT NARRATED** — every point where the answer
+   changes what happens next goes through `AskUserQuestion`: mutation
+   candidates (anything `/hass:fix` or `/hass:automate` could perform), the
+   follow-up menu that closes every command, and forks the plugin cannot
+   resolve alone. Never "if you want, I can…" in a closing paragraph — that is
+   how a repairable finding escapes the law-1 gate without ever reaching it.
+   Max 4 options ("Other" is automatic); each option states what happens and
+   what it costs; `multiSelect` when the items are independent; asked from the
+   main thread only. Reporting findings is not a decision, and "shall I
+   continue?" is not a question — if the answer changes nothing, don't ask.
 
 ## Commands
 
@@ -79,11 +89,13 @@ re-running `/hass:init --update`. Source of truth: `language` in
 - Confirmed findings → `/hass:compound`; user-labeled routines accumulate in
   `cache/semantics.json` and improve future verification.
 - Findings from `/hass:health`, `/hass:investigate` and
-  `/hass:audit-automations` are actionable: offer `/hass:fix` rather than a
-  list of UI instructions.
+  `/hass:audit-automations` are actionable: hand them to `/hass:fix` through
+  an `AskUserQuestion` menu (law 12) — never a list of UI instructions, and
+  never a closing paragraph of suggestions.
 - `.claude/hass-analysis/backups/` (pre-patch config blobs), `audit/` (the
   session ledger), `incidents/` (the plugin's own failures, including
-  correction-shaped prompts) and `.apply` belong in the project `.gitignore`.
+  correction-shaped prompts), `plans/` (fix plans) and `.apply` belong in the
+  project `.gitignore`.
 - Verification is work, not a plan: wait for the agent inside the turn and act
   on the result. A turn ends with work done or a named blocker — never with
   "this will run once the fetch finishes". Nothing fires on its own.

@@ -28,5 +28,23 @@ Cheapest evidence first; stop as soon as the question is answered.
   a re-run informative.
 - **Found-negative**: the dead end and why it failed — recommend against
   repeating unless something changed (more data, new sensor, wider window).
-- **Not found**: say so and recommend the right command (`/hass:correlate` /
-  `/hass:when`), so the result gets captured this time.
+- **Not found**: say so, then offer the run — this is a decision, not a
+  recommendation (HA-A18).
+
+## Close with the menu (HA-A18)
+
+Recall always ends in a fork: run something, or stop. Ask it with
+`AskUserQuestion` (single-select — these are exclusive routes), options built
+from what the search returned:
+
+- **Found, still valid** → *"Use the existing insight"* (nothing to run) vs
+  *"Re-run anyway"* — offer the re-run ONLY when the data window has grown
+  enough since `date:` to change the answer, and say by how much. Re-running
+  an insight nothing has changed for is the waste this command exists to
+  prevent.
+- **Found-negative** → *"Re-run with the changed condition"* named
+  explicitly (more data / new sensor / wider window) vs *"Leave it"*. Never
+  offer a bare repeat of a known dead end.
+- **Not found** → the command that would capture it, with its concrete
+  arguments filled in (`/hass:correlate <area>`, `/hass:when <event>`), so
+  picking it is one click rather than a re-typed question.

@@ -85,18 +85,18 @@ case "$KIND" in
     P=$(echo "$PROMPT" | tr '[:upper:]' '[:lower:]')
     SIGNAL=""
     # Most specific phrase first. A bare negation is only read as one when it
-    # OPENS the prompt: mid-sentence "no" is how Spanish forms every ordinary
-    # instruction ("no uses device_id"), and matching it here would swallow the
-    # repetition and prohibition signals, which are the ones worth a law.
-    if echo "$P" | grep -qE "\b(cancel|cancela|revert|revierte|undo|deshaz|rollback|descarta|no apliques|don'?t apply)\b"; then
+    # OPENS the prompt: a mid-sentence "no" is ordinary prose ("there is no
+    # area set"), and matching it here would swallow the repetition and
+    # prohibition signals, which are the ones worth a law.
+    if echo "$P" | grep -qE "\b(cancel|revert|undo|rollback|discard|don'?t apply|do not apply)\b"; then
       SIGNAL="rejection"          # a proposal the plugin should not have made
-    elif echo "$P" | grep -qE "\b(why (did|are) you|por qué (has|estás|estas)|porque has|qué has hecho|que has hecho|who (told|asked) you|quién te|quien te)\b"; then
+    elif echo "$P" | grep -qE "\b(why (did|are) you|what (have|did) you done|who (told|asked) you)\b"; then
       SIGNAL="challenge"          # an action the user could not account for
-    elif echo "$P" | grep -qE "\b(i (already )?told you|ya te (lo )?dije|te dije|como te dije|as i said|otra vez|de nuevo|repito|again)\b"; then
+    elif echo "$P" | grep -qE "\b(i (already )?told you|as i said|like i said|again|once more)\b"; then
       SIGNAL="repetition"         # the rule did not stick — a doctrine gap
-    elif echo "$P" | grep -qE "^(no|nope|not quite|eso no|mal)([,.! ]|$)|that'?s not|thats not|no es eso|no era eso|est[áa] mal|is wrong|est[áa]s equivocad|incorrect"; then
+    elif echo "$P" | grep -qE "^(no|nope|not quite|wrong)([,.! ]|$)|that'?s not|thats not|is wrong|you'?re wrong|incorrect"; then
       SIGNAL="contradiction"      # the output was wrong
-    elif echo "$P" | grep -qE "\b(don'?t|do not|never|nunca|jam[áa]s|deja de|stop (doing|using)|no (hagas|uses|vuelvas|pongas))\b"; then
+    elif echo "$P" | grep -qE "\b(don'?t|do not|never|stop (doing|using))\b"; then
       SIGNAL="prohibition"        # a rule being taught that is written nowhere
     fi
     [[ -n "$SIGNAL" ]] || exit 0

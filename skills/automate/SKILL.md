@@ -87,5 +87,10 @@ the hook.
   `result: "error"` row means the readback above is describing something that
   did not land. For `--type helper`, note that future
   analyses now see the routine as a first-class signal.
-- Offer the natural follow-up: a routine helper after an automation, an alert
-  after a helper (`--type alert` triggers on the helper going off-schedule).
+- Close with the follow-up as an `AskUserQuestion`, not a sentence (HA-A18):
+  a routine helper after an automation, an alert after a helper (`--type
+  alert` triggers on the helper going off-schedule), or done. Each option
+  names what it would create and what it would trigger on. The same applies
+  to any modification of the artifact just created — a change of target,
+  window or notified device is a mutation, and mentioning it in prose puts it
+  outside the HA-A1 gate instead of in front of it.

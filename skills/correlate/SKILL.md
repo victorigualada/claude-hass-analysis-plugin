@@ -130,4 +130,6 @@ under its own approval (HA-A1). HA-A2/A3/A4
 as wired above. FDR q≤0.05 (HA-A5). Statistics source past retention (HA-A6).
 No raw series in context (HA-A7). Skips reported (HA-A11). Provenance before
 verdict (HA-A15). Dataset validated on disk before it is trusted, gate verdict
-read against its population (HA-A16).
+read against its population (HA-A16). Both the label elicitation and the
+step-9 action menu are `AskUserQuestion` calls from the main thread, never
+closing paragraphs (HA-A18).
