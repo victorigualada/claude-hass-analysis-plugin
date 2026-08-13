@@ -18,6 +18,7 @@ main context never reads raw series (Iron Law HA-A7).
 ├── reports/<dataset_id>/  # script outputs + charts
 ├── insights/       # compound docs
 ├── proposals/      # generated YAML awaiting approval
+├── plans/          # <YYYYMMDD-HHMM>-fix-plan.jsonl — remediation-planner output
 ├── backups/        # pre-patch config blobs
 ├── audit/          # <YYYYMMDD>-<session_id>.jsonl — the session ledger
 ├── incidents/      # <YYYYMMDD>-<session_id>.jsonl — the plugin's own failures
@@ -135,7 +136,8 @@ already owns.
 history-vs-statistics routing, so a stale value silently changes analysis
 windows. Re-probe with `/hass:init` after a recorder config change.
 
-The `language` field (a plain language name, e.g. `"English"`, `"Español"`)
+The `language` field (a plain language name in English, e.g. `"English"`,
+`"Spanish"`)
 is a user preference, not a probed fact: `/hass:init` sets it once, and
 `--update` carries it forward unless the user changes it. It is the source of
 truth for the injected "Response language" rule in CLAUDE.md and the

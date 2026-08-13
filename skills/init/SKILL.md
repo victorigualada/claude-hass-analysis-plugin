@@ -45,8 +45,12 @@ project's CLAUDE.md. Probing is Claude-driven (scripts cannot call MCP).
      `<detected language> (Recommended)`, `English`, `Other`. "Other" lets
      the user name any language in free text. If the detected language IS
      English, still offer it — the user may prefer another.
-   - The chosen value is a plain language NAME (`"English"`, `"Español"`,
-     `"Deutsch"`), stored verbatim; it becomes `{LANGUAGE}` in the template.
+   - The chosen value is a plain language NAME **written in English**
+     (`"English"`, `"Spanish"`, `"German"`), stored verbatim; it becomes
+     `{LANGUAGE}` in the template. The plugin's own source and docs are
+     English-only — this field selects what the plugin WRITES BACK to the
+     user, and an English name interpolates into "RESPOND IN <name>" just as
+     well as the endonym would.
 5. Cache to `.claude/hass-analysis/cache/instance.json`:
    `{"version", "timezone", "location_name", "retention_days",
    "statistics_ok", "language", "probed_at"}` — no URL, no coordinates.
