@@ -77,9 +77,30 @@ Same as `/hass:correlate` steps 5–9, with event-specific emphasis:
   check the device YAML via the pack).
 - Context elicitation with time-of-day framing ("motion in the hall precedes
   the front door opening by ~3 min, mornings only — leaving-home routine?"),
-  `semantics.json` + insights persistence, report artifact via
+  `semantics.json` + insights persistence, and the report artifact via
   **`report-generator`** (the lead/lag chart — `render_charts.py --chart
-  leadlag` — is the centerpiece), and the action menu: `/hass:automate` for
-  automation/helper/alert, `/hass:fix` when the lead/lag exposed a defect (an
-  ESPHome handler fighting an HA rule, a duplicated template sensor, a
-  polling-quantized sensor worth reconfiguring).
+  leadlag` — is the centerpiece).
+
+## Step 7 — Close with the menu (HA-A18)
+
+Both the elicitation and the action menu are `AskUserQuestion` calls from the
+main thread — agents have no user to ask. Never close with a paragraph of
+suggestions.
+
+**Elicitation** (per pattern, `multiSelect` when several): 2–3 candidate
+interpretations you generate from the time-of-day/weekday/direction profile,
+plus the auto-added Other. State the observed shape in the question itself so
+the user is labeling evidence, not guessing.
+
+**Action menu** (`multiSelect: true`, max 4, options named for THIS lead/lag
+with its offset and entities):
+
+- **Fix the defect** → `/hass:fix` when the lead/lag exposed one rather than
+  a habit: an ESPHome handler fighting an HA rule, a duplicated template
+  sensor, a polling-quantized sensor worth reconfiguring. First when it
+  exists — it is a mutation, and prose bypasses the HA-A1 gate.
+- **Automate it** → `/hass:automate` (automation), `--type helper` to
+  materialize the label as a `binary_sensor`, `--type alert` for deviation.
+  Offer the variant the lag actually supports; a 3-min lead is an
+  automation, a 200 ms one is a binding you should not re-implement.
+- **Remember it** → `/hass:compound`.

@@ -243,3 +243,57 @@ PostToolUse/PostToolUseFailure and `block-instance-writes.sh` records denials;
 both tier calls through the shared `ha-call-classify.sh`, so the gate and the
 ledger cannot disagree about what counts as a mutation. Deriving user-facing
 summaries from the ledger is skill doctrine.
+
+### HA-A18 — DECISIONS ARE ASKED, NOT NARRATED
+Every point where the user's answer changes what happens next is presented
+with `AskUserQuestion`. Not described in a sentence, not listed as bullets,
+not phrased as "if you want, I can…" / "the next thing I would look at…". A
+decision left in prose is a decision the user has to re-type, and one the
+plugin cannot act on.
+
+This law exists because HA-A1 has a blind side. HA-A1 gates the *exit* — the
+moment a mutation reaches a write tool it needs an approval in its tier. It
+says nothing about the *entrance*: a repair or modification the plugin has
+already identified can be mentioned in a closing paragraph and thereby never
+reach the gate at all. HA-A18 closes that: a mutation candidate is surfaced
+as a question or it is not surfaced. Naming a fixable defect and then
+offering it in prose is a HA-A18 violation even though no write occurred.
+
+**What is a decision point** (ask):
+- A mutation candidate — anything `/hass:fix` or `/hass:automate` could
+  perform: a repairable root cause, a patchable automation key, a dead
+  device, a proposed change to an automation just generated.
+- The follow-up menu that ends every command. Each command's closing options
+  are a menu, not a paragraph.
+- A fork in the analysis the plugin cannot resolve alone: an ambiguous
+  entity, a candidate interpretation of a pattern, which of several findings
+  to pursue.
+
+**What is not** (just say it):
+- Findings, causal chains, verdicts, counts, quality grades — reporting is
+  not a decision.
+- Rhetorical check-ins ("sound good?", "shall I continue?") and narration. If the
+  answer does not change the next action, there is no question to ask.
+- A blocker. A missing prerequisite is stated and the turn ends; it is not
+  dressed as a choice between options that do not exist.
+
+**Discipline**:
+- **Max 4 options** — the tool's hard limit. "Other" is auto-added; never
+  spend an option on it or on "nothing".
+- **Every option states its concrete impact** — what happens, what it costs,
+  what is lost. `"Fix now — patches the trigger, needs a reload"` beats
+  `"Fix"`. An option the user must ask about has failed.
+- **`multiSelect: true`** when the items are independent (per-finding menus,
+  per-pattern actions); single-select when they are exclusive routes.
+- **Recommended option first**, marked, when one genuinely dominates.
+- The question is asked from the **main thread**. Subagents have no user;
+  an agent that needs a decision returns it as a candidate and the main
+  thread asks (same boundary as HA-A1).
+- A turn that ends with an un-asked decision is incomplete, exactly as a
+  turn that ends with scheduled intentions is (HA-A16).
+**Mechanical check**: partial — `hooks/scripts/decision-point.sh` fires on
+the artifacts that always precede a decision (a proposal YAML, a fix plan, a
+results JSON) and returns the reminder as blocking feedback;
+`precompact-rules.sh` re-injects the law so it survives compaction. Whether a
+given closing paragraph should have been a question is skill doctrine,
+carried by each skill's explicit closing menu.

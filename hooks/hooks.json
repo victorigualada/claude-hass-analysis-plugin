@@ -97,6 +97,11 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/automation-yaml-verifier.sh",
             "timeout": 15,
             "statusMessage": "Checking automation laws (AUT)..."
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/decision-point.sh",
+            "timeout": 10
           }
         ]
       }

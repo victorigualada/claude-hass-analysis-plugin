@@ -27,6 +27,7 @@ msg="hass-analysis state to preserve across compaction:
 - Recent config backups (undo path for surgical fixes): ${backups:-none}
 - $pending
 - Iron Laws remain in force: no unapproved mutation, per-action and per-tier (HA-A1), compute-never-eyeball (HA-A2), quality gate first (HA-A3), correlation ≠ causation (HA-A4), never leak the MCP secret (HA-A10), provenance before verdict (HA-A15).
+- DECISIONS ARE ASKED, NOT NARRATED (HA-A18): mutation candidates, the closing follow-up menu of every command, and forks you cannot resolve alone go through AskUserQuestion from the main thread — max 4 options, each stating what happens and what it costs, multiSelect when independent. A repairable finding offered in a closing paragraph ('if you want, I can…') never reaches the HA-A1 gate. Reporting findings is not a decision; 'shall I continue?' is not a question.
 - Dead ends live in .claude/hass-analysis/scratchpad.md — re-read before re-running analyses."
 
 jq -nc --arg m "$msg" '{systemMessage: $m}'

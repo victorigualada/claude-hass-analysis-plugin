@@ -97,4 +97,6 @@ completes". Nothing fires on its own.
 The sweep never mutates (HA-A1) — it names the fix; `/hass:fix` performs it
 under its own approval, and helpers go through `/hass:automate`. Numbers from
 scripts only (HA-A2). Skips reported, never silent (HA-A11). Counts measured
-from disk; zero-results confirmed twice (HA-A16).
+from disk; zero-results confirmed twice (HA-A16). The hand-off is an
+`AskUserQuestion` menu, not a closing list of suggestions (HA-A18) — a
+fixable finding narrated in prose never reaches the HA-A1 gate.

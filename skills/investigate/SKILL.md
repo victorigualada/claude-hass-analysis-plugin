@@ -86,10 +86,30 @@ Every link cites its evidence (logbook line, trace, series point). Unknowns
 stay unknowns — "no recorded cause" is a valid, honest terminus (and often
 means a device-local action the recorder cannot see).
 
-Close by offering, in this order: **`/hass:fix`** when the root cause is
-repairable now — a faulty or flapping sensor, a dead automation, a
-misconfigured trigger, an integration replaying retained state, a stale
-config entry — the agent performs it under a per-action approval rather than
-handing back a click-path; `/hass:health` for a wider sweep if the fault
-looks systemic; `/hass:when` if the occurrence repeats; `/hass:compound` for
-the quirk; `/hass:automate --type alert` as a guardian for recurrences.
+## Step 6 — Close with the menu (HA-A18)
+
+The chain is a report; what follows it is a decision. Present it with
+`AskUserQuestion`, `multiSelect: true` — never as a closing paragraph of
+suggestions, and never as "if you want, I can…". Build the options from what
+this investigation actually found, at most 4, each naming its concrete
+effect on THIS occurrence (anchors and entity ids filled in, not generic):
+
+- **Fix the cause** → `/hass:fix` — whenever the root cause is repairable
+  now: a faulty or flapping sensor, a dead automation, a misconfigured
+  trigger, an integration replaying retained state, a stale config entry.
+  Say what the fix changes and that it runs under a per-action approval.
+  This option comes first when it exists; a repairable cause offered in
+  prose has escaped the HA-A1 gate without reaching it.
+- **Modify the automation** → `/hass:fix` (surgical patch) when the chain
+  exposed a rule that works but is wrong for the user — a notification
+  reaching one device and not another, a window too narrow, a missing
+  condition. Name the exact key that would change. This is the option most
+  often lost to prose: it reads like a remark, it is a mutation.
+- **Widen the sweep** → `/hass:health` when the fault looks systemic.
+- **Study the repeat** → `/hass:when` anchored on this occurrence, when it
+  has happened before — quote the anchor you would use.
+- **Guard against recurrence** → `/hass:automate --type alert`.
+- **Remember the quirk** → `/hass:compound`.
+
+Unknowns are not options. "No recorded cause" closes the report honestly;
+do not manufacture a menu item to cover it.

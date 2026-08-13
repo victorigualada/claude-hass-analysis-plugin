@@ -161,8 +161,24 @@ is what makes checking cheaper than assuming.
    statistics — fixable per entity in HA settings); the retention note from
    `instance.json`.
 
-## Follow-ups to offer
+## Step 12 — Close with the menu (HA-A18)
 
-`/hass:health` on a suspicious area · `/hass:fix` for the gaps this map
-exposed (unassigned areas, dead devices) · `/hass:correlate` on the
-best-instrumented area · `/hass:init` if `instance.json` is missing.
+`AskUserQuestion`, `multiSelect: true`, max 4 options, built from what this
+map actually exposed — never a `·`-separated line of command names. Name the
+concrete target in each option (the area, the count), so the user picks
+without asking back:
+
+- **Fix the gaps** → `/hass:fix` when the merge produced any — unassigned
+  areas (N actives invisible to area-scoped analysis), dead devices, stale
+  config entries. First option whenever N > 0: these are mutations, and a
+  mutation named in prose never reaches the HA-A1 gate.
+- **Check an area** → `/hass:health` on the one that looks worst, named.
+- **Start analyzing** → `/hass:correlate` on the best-instrumented area,
+  named, with its analyzable-entity count.
+- **Initialize** → `/hass:init` — only when `instance.json` is missing, and
+  then it is the only option that matters; say so instead of offering a menu
+  around a blocker.
+
+Analysis-readiness notes that are not actionable through the plugin (sensors
+needing `state_class` set in the HA UI) stay in the report body. They are
+findings, not menu items.

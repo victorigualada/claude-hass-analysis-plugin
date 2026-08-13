@@ -43,6 +43,10 @@ report is ingested).
 | Work was redone that a previous session had already done | `skills/recall/SKILL.md`, `hooks/scripts/check-scratchpad.sh`, the scratchpad Dead-ends discipline |
 | A finding reached the user without a verdict | `skills/correlate/SKILL.md` / `skills/when/SKILL.md` verification step, `agents/hypothesis-verifier.md` |
 | The report/insight was written from memory rather than the results files | the owning skill, HA-A2 |
+| The turn ended with suggestions in prose ("if you want, I can…", "the next thing I would look at…") instead of a menu | the owning skill's closing step + HA-A18; `hooks/scripts/decision-point.sh` if the artifact that precedes the decision was written and no reminder fired |
+| The user had to re-type a choice the plugin had just described | same — every option the user retypes is an `AskUserQuestion` option that was never offered (HA-A18) |
+| A repairable finding or a modification was named but never gated | HA-A18 first, HA-A1 second: the gate cannot refuse what never reached it. Fix the closing menu, not the gate |
+| The menu was asked but useless (bare command names, no cost, >4 options) | the owning skill's closing step — HA-A18 discipline: concrete impact per option, `multiSelect` when independent |
 
 ## Agents
 
